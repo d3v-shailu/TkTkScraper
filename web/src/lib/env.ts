@@ -1,0 +1,62 @@
+import { z } from "zod";
+import { CryptoError, parseKey } from "./crypto";
+
+const keyField = z.string().superRefine((value, ctx) => {
+  try {
+    parseKey(value);
+  } catch (e) {
+    ctx.addIssue({ code: "custom", message: e instanceof CryptoError ? e.message : "invalid key" });
+  }
+});
+
+const schema = z.object({
+  SUPABASE_URL: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\/+$/, "").replace(/\/rest\/v1$/, ""))
+    .refine((v) => /^https?:\/\/.{3,}/.test(v), "must be a full URL such as https://abcdxyz.supabase.co"),
+  SUPABASE_ANON_KEY: z.string().trim().min(20, "looks too short; use the anon/public key"),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().trim().min(20, "looks too short; use the service_role key"),
+  ENCRYPTION_KEY: keyField,
+  ENCRYPTION_KEY_PREVIOUS: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() ? v : undefined))
+    .superRefine((v, ctx) => {
+      if (!v) return;
+      for (const part of v.split(",")) {
+        try {
+          parseKey(part);
+        } catch (e) {
+          ctx.addIssue({ code: "custom", message: e instanceof CryptoError ? e.message : "invalid key" });
+        }
+      }
+    }),
+});
+
+export type ServerEnv = z.infer<typeof schema>;
+
+export class EnvError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EnvError";
+  }
+}
+
+/** Validate environment variables; the error lists every problem and never echoes values. */
+export function parseEnv(source: Record<string, string | undefined>): ServerEnv {
+  const result = schema.safeParse(source);
+  if (result.success) return result.data;
+  const lines = result.error.issues.map((issue) => {
+    const name = String(issue.path[0] ?? "env");
+    const missing = issue.code === "invalid_type" && source[name] === undefined;
+    return `  - ${name}: ${missing ? "is required but not set" : issue.message}`;
+  });
+  throw new EnvError(`Invalid configuration:\n${lines.join("\n")}`);
+}
+
+let cached: ServerEnv | undefined;
+export function serverEnv(): ServerEnv {
+  cached ??= parseEnv(process.env);
+  return cached;
+}

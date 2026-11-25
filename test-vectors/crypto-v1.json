@@ -1,0 +1,22 @@
+{
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "previous_key": "Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=",
+  "vectors": [
+    {
+      "name": "ascii api key",
+      "connection_id": "11111111-2222-4333-8444-555555555555",
+      "plaintext": "sk-or-v1-example-not-a-real-key",
+      "nonce": "6465666768696a6b6c6d6e6f",
+      "token": "v1.11568053.ZGVmZ2hpamtsbW5v.O3DzCQvEIK8TByeJtxUGmG-saX6mDd4AwrDAZZDG3F8Q2Zh1PB9MDyZUuirxzCk",
+      "token_old_key": "v1.847f1f00.ZGVmZ2hpamtsbW5v.-3rmVAWH0uk2tMXN-tf7e4e7OhSLZNwqFIMriK4vjFoOjxwXWccNqwwzeXmKgAk"
+    },
+    {
+      "name": "unicode json",
+      "connection_id": "AAAAAAAA-0000-4000-8000-BBBBBBBBBBBB",
+      "plaintext": "{\"refresh_token\":\"1//x\",\"note\":\"नमस्ते ✓\"}",
+      "nonce": "6465666768696a6b6c6d6e6f",
+      "token": "v1.11568053.ZGVmZ2hpamtsbW5v.MzmsAx-bM-1WPSuHsQAE33jgNyWkFNFehb_DPJ6Bn2p0Tegg6Lx7oEUT3bId5m4vvty4BbzZY1XPtn6OeLuUO0Ctztn53F-j",
+      "token_old_key": "v1.847f1f00.ZGVmZ2hpamtsbW5v.8zO5XhHYwatzjsnD_ML5PJD3ZE-JfdN0U4wo0aBoz9CyI8G76Zlu_IpflJZ6jhX7Xhr5sMZfUFyAhiZNkYAvRy8dJE-L0y67"
+    }
+  ]
+}

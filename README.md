@@ -1,89 +1,69 @@
-# TikTokUploader
+# ReelFlow
 
-Agency-first content discovery and social publishing SaaS. This monorepo consolidates the workflows from `GoogleSheetsUpdate` (discovery, metadata enrichment, duplicate detection, spreadsheet ingestion) and `uploadAutomation` (media retrieval, platform publishing, scheduling and notifications).
+Open-source automation that **scrapes TikTok profiles, writes titles/descriptions with AI, and publishes the
+videos to YouTube, Instagram and Facebook on a schedule**, with a dashboard to run it all.
+Bring your own keys: Supabase, Apify, OpenRouter or NVIDIA, and your platform tokens. Nothing is shared.
 
-## Product architecture
+> **Status: Phase 1 of 4 (foundation).** Database, security, configuration, Docker and CI are done and
+> tested. The scraper/uploader pipeline (phase 2) and the dashboard UI (phase 3) are next.
 
-- **Web:** Next.js + TypeScript agency dashboard.
-- **API:** FastAPI service for tenants, clients, social accounts, content items and publishing jobs.
-- **Worker:** Celery worker for asynchronous discovery, media processing and publishing.
-- **Data:** PostgreSQL for durable tenant-scoped records; Redis for queues and short-lived coordination.
-- **Integrations:** adapter boundaries for Apify, OpenRouter, Google Sheets/Drive, YouTube, Meta (Facebook/Instagram), and Telegram.
+| Phase | Scope | State |
+|---|---|---|
+| 1 | Monorepo, Supabase schema + RLS, queue logic, encryption, config, Docker, CI | **done** |
+| 2 | Worker: Apify scraper, AI descriptions, scheduler, YouTube/Instagram/Facebook uploaders | next |
+| 3 | Dashboard: auth, onboarding wizard, profiles, queue, connections, logs, animated UI | planned |
+| 4 | Hardening: retries, notifications, docs, release | planned |
 
-> This is a production-oriented application foundation, not a claim that every third-party integration is already authorized or live-tested. Add your own API credentials, complete provider OAuth setup, and run the integration test checklist before production use. Only ingest and republish content you own or are authorized to use.
+## Quick start
 
-## Quick start (Docker)
+1. **Create a Supabase project** (cloud, or `supabase start` locally).
+2. **Apply the schema.** Paste `supabase/setup.sql` into the Supabase SQL editor,
+   or run the files in `supabase/migrations/` in order.
+3. **Configure.**
+   ```bash
+   cp .env.example .env
+   openssl rand -base64 32      # paste into ENCRYPTION_KEY, and back it up
+   ```
+   Fill `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` from *Project Settings → API*.
+4. **Run.**
+   ```bash
+   docker compose up --build
+   ```
+   Web: http://localhost:3000 (`/api/health`, `/api/ready`). Worker health: http://127.0.0.1:8080/readyz.
 
-1. Copy `.env.example` to `.env` and set strong secrets.
-2. Run `docker compose up --build`.
-3. API docs: http://localhost:8000/docs
-4. Web dashboard: http://localhost:3000
-5. API health: http://localhost:8000/health
-
-The first migration/bootstrap step is intentionally explicit. For local development, run:
+Check your setup without Docker:
 
 ```bash
-docker compose exec api python -m app.scripts.bootstrap
+cd worker && pip install -e ".[dev]" && python -m reelflow_worker doctor
 ```
-
-This creates the initial agency and admin account using `BOOTSTRAP_*` values. Change the bootstrap password immediately and disable bootstrap credentials afterward.
-
-## Repository layout
-
-```text
-apps/
-  web/                 Next.js dashboard
-services/
-  api/                 FastAPI application and REST API
-  worker/              Celery tasks and provider adapters
-packages/
-  contracts/           Shared API/domain contracts
-infra/
-  postgres/            Database schema and indexes
-  docker/              Container build files
-docs/
-  architecture.md
-  workflows.md
-  security.md
-  integration-matrix.md
-tests/
-  api/                  API smoke tests
-.env.example
-docker-compose.yml
-```
-
-## Key workflows
-
-1. Agency admin creates client workspaces and invites team members.
-2. A client connects authorized TikTok/source profiles and publishing destinations.
-3. Discovery job fetches recent videos through the configured source adapter (Apify adapter is scaffolded).
-4. Normalization and idempotency checks create tenant-scoped content records.
-5. AI metadata enrichment produces draft captions/hashtags; users review and approve.
-6. Approved content is scheduled into a publishing job.
-7. Worker obtains the authorized media asset, validates it, and calls the destination adapter.
-8. Per-platform result is persisted independently; retries use idempotency keys and bounded backoff.
-9. Dashboard displays queue, execution history and audit events.
-
-## Important implementation notes
-
-- No secrets are committed. `.env`, tokens and credential files are excluded by `.gitignore`.
-- Tenant ownership is represented explicitly in database records. Every production query must be scoped by tenant and authorized membership.
-- The included bootstrap is for local setup only. Before internet exposure, replace the development auth implementation with a reviewed identity provider/OIDC flow, enforce MFA for agency admins, and configure HTTPS.
-- Provider adapters contain safe interfaces and clear configuration checks. They do not bypass platform restrictions or scrape private content.
-- The legacy repositories' Google Sheets contract can be used as an import/export bridge during migration; PostgreSQL is the canonical SaaS source of truth.
 
 ## Development
 
 ```bash
-cd services/api
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-
-cd apps/web
-npm install
-npm run dev
+bash scripts/check-all.sh      # DB tests + worker lint/types/tests + web types/tests/build
 ```
 
-See `docs/` before deploying. Use a managed PostgreSQL/Redis service, object storage for media, a secrets manager, centralized logs, backups, monitoring and a CI pipeline for production.
+`scripts/test-db.sh` needs a reachable Postgres 15+ (it creates and drops a throwaway database).
+
+## What the tests cover
+
+* **Database (real Postgres):** queue ordering incl. rank exhaustion, idempotent enqueue, multi-worker
+  claiming, retry/stale recovery, scheduling window across time zones, RLS isolation between users,
+  column-level protection of encrypted secrets, cross-tenant foreign keys, cascades.
+* **Worker:** encryption (incl. shared test vectors with the web app), config validation, REST client retry
+  rules, repositories, log redaction, health endpoints. Strict `mypy` and `ruff` pass.
+* **Web:** encryption compatibility with Python, env validation, production build, health endpoints.
+
+Docker images are written but were not built in the environment this phase was developed in:
+run `docker compose build` once and report any problem.
+
+## Things to know before you rely on it
+
+* **Platform credentials are yours to create.** Each self-hoster needs their own Google Cloud project
+  (YouTube Data API) and Meta app (Instagram/Facebook). As far as we know, YouTube restricts videos uploaded
+  by *unaudited* API projects to private visibility, so plan for Google's API audit or test with private videos.
+* **Respect content rights and platform policy.** Re-publishing other creators' videos can violate copyright
+  and YouTube/Meta "reused/unoriginal content" rules. Only automate content you own or are licensed to post.
+* **Back up `ENCRYPTION_KEY`.** Without it stored tokens cannot be decrypted.
+
+See [docs/architecture.md](docs/architecture.md) and [docs/security.md](docs/security.md). MIT licensed.

@@ -1,85 +1,28 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: tiktokuploader
-      POSTGRES_USER: tiktok
-      POSTGRES_PASSWORD: tiktok_dev_only
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tiktok -d tiktokuploader"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  api:
-    build:
-      context: ./services/api
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql+asyncpg://tiktok:tiktok_dev_only@postgres:5432/tiktokuploader
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
-    ports:
-      - "8000:8000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    volumes:
-      - ./services/api:/app
-      - ./services/worker:/worker
-
-  worker:
-    build:
-      context: ./services/api
-    command: celery -A app.worker.celery_app.celery worker --loglevel=INFO
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql+asyncpg://tiktok:tiktok_dev_only@postgres:5432/tiktokuploader
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    volumes:
-      - ./services/api:/app
-      - ./services/worker:/worker
-
   web:
-    image: node:22-alpine
-    working_dir: /app
-    command: sh -c "npm install && npm run dev"
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+    build: ./web
     ports:
       - "3000:3000"
-    volumes:
-      - ./apps/web:/app
-      - web_node_modules:/app/node_modules
-    depends_on:
-      - api
+    environment:
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      ENCRYPTION_KEY_PREVIOUS: ${ENCRYPTION_KEY_PREVIOUS:-}
+    restart: unless-stopped
 
-volumes:
-  postgres_data:
-  redis_data:
-  web_node_modules:
+  worker:
+    build: ./worker
+    environment:
+      WORKER_ID: ${WORKER_ID:-}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      ENCRYPTION_KEY_PREVIOUS: ${ENCRYPTION_KEY_PREVIOUS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HEALTH_HOST: "0.0.0.0"
+      HEALTH_PORT: "8080"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
