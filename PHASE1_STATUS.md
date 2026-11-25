@@ -8,7 +8,8 @@ mangled browser-download names in `docs/`), reconciled with this repository.
 1. **Reconstructed the real ReelFlow Phase-1 tree** from `docs/` (every file there had a
    shifted download name, e.g. `queue.py` was actually `web/package-lock.json`,
    `LICENSE` was actually `worker/reelflow_worker/connections.py`). The mapping is
-   recorded in git history; `docs/` is left untouched as the original upload.
+   recorded in git history; the `docs/` originals were verified byte-identical to the
+   restored tree (all 40 files) and then removed.
 2. **Fixed two real bugs found during reconstruction:**
    - `worker/reelflow_worker/{queue,logs,connections}.py` belonged in
      `reelflow_worker/repositories/` (their relative imports use `..errors` etc.).
