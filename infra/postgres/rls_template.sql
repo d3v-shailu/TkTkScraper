@@ -1,0 +1,7 @@
+-- Production hardening template. Apply only after setting app.current_agency_id
+-- per transaction and verifying every tenant-owned table. Do not enable blindly.
+-- Example:
+-- ALTER TABLE client_workspaces ENABLE ROW LEVEL SECURITY;
+-- CREATE POLICY tenant_isolation_clients ON client_workspaces
+--   USING (agency_id = current_setting('app.current_agency_id', true))
+--   WITH CHECK (agency_id = current_setting('app.current_agency_id', true));

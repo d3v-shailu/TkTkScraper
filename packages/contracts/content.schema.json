@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ContentItem",
+  "type": "object",
+  "required": [
+    "client_id",
+    "source_platform",
+    "source_video_id",
+    "source_url",
+    "state"
+  ],
+  "properties": {
+    "client_id": {
+      "type": "string"
+    },
+    "source_platform": {
+      "type": "string",
+      "enum": [
+        "tiktok",
+        "youtube",
+        "instagram",
+        "facebook",
+        "other"
+      ]
+    },
+    "source_video_id": {
+      "type": "string"
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "discovered",
+        "draft",
+        "in_review",
+        "approved",
+        "scheduled",
+        "published",
+        "failed",
+        "archived"
+      ]
+    }
+  }
+}
