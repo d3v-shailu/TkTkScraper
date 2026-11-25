@@ -4,14 +4,16 @@ Open-source automation that **scrapes TikTok profiles, writes titles/description
 videos to YouTube, Instagram and Facebook on a schedule**, with a dashboard to run it all.
 Bring your own keys: Supabase, Apify, OpenRouter or NVIDIA, and your platform tokens. Nothing is shared.
 
-> **Status: Phase 1 of 4 (foundation).** Database, security, configuration, Docker and CI are done and
-> tested. The scraper/uploader pipeline (phase 2) and the dashboard UI (phase 3) are next.
+> **Status: Phase 2 of 4 (pipeline).** Database, security, configuration, Docker and CI are done and
+> tested (phase 1). The worker pipeline — Apify scraping, AI descriptions, yt-dlp download and
+> YouTube/Instagram/Facebook publishing on a schedule — is done and tested (phase 2).
+> The dashboard UI (phase 3) is next.
 
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Monorepo, Supabase schema + RLS, queue logic, encryption, config, Docker, CI | **done** |
-| 2 | Worker: Apify scraper, AI descriptions, scheduler, YouTube/Instagram/Facebook uploaders | next |
-| 3 | Dashboard: auth, onboarding wizard, profiles, queue, connections, logs, animated UI | planned |
+| 2 | Worker: Apify scraper, AI descriptions, scheduler, YouTube/Instagram/Facebook uploaders | **done** |
+| 3 | Dashboard: auth, onboarding wizard, profiles, queue, connections, logs, animated UI | next |
 | 4 | Hardening: retries, notifications, docs, release | planned |
 
 ## Quick start
@@ -25,7 +27,9 @@ Bring your own keys: Supabase, Apify, OpenRouter or NVIDIA, and your platform to
    openssl rand -base64 32      # paste into ENCRYPTION_KEY, and back it up
    ```
    Fill `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` from *Project Settings → API*.
-4. **Run.**
+4. **Create the storage bucket** (Supabase → Storage): a **public** bucket named `videos`
+   (or set `STORAGE_BUCKET`). Instagram publishing needs it to host the video at a public URL.
+5. **Run.**
    ```bash
    docker compose up --build
    ```
@@ -36,6 +40,34 @@ Check your setup without Docker:
 ```bash
 cd worker && pip install -e ".[dev]" && python -m reelflow_worker doctor
 ```
+
+## How the pipeline works (phase 2)
+
+The worker runs three cycles on a loop (enable with `SCHEDULER_ENABLED=true`, or run one pass
+manually with `python -m reelflow_worker run-once`):
+
+1. **Scrape** — for every account with an Apify token, each active TikTok profile that is due
+   (`user_settings.scrape_interval_hours`) is scraped via the configured Apify actor. New videos
+   are enqueued into the queue (dedup + ordering handled by the database functions).
+2. **Describe** — queued videos without a description get a title + description from the
+   user's chosen AI provider (OpenRouter or NVIDIA), respecting their account theme and
+   request-rate setting.
+3. **Upload** — when an account's upload window allows (daily cap + minimum gap, in the
+   account's timezone), the next queued video is claimed atomically, downloaded with yt-dlp,
+   and published to every enabled platform:
+   - **YouTube**: OAuth refresh token → resumable upload (Data API v3).
+   - **Facebook**: page video upload (Graph API).
+   - **Instagram**: Reels publish (Graph API) — the video is first uploaded to the public
+     Supabase Storage bucket because Instagram requires a public URL.
+
+Platform connections are stored encrypted in `connections`:
+
+| kind | secret (encrypted JSON) | metadata (plain) |
+|---|---|---|
+| `youtube` | `refresh_token`, `client_id`, `client_secret` | `channel_title` (optional) |
+| `facebook` | `access_token` (page token) | `page_id` |
+| `instagram` | `access_token` | `ig_user_id` |
+| `apify` / `openrouter` / `nvidia` / `telegram` | the raw token string | — |
 
 ## Development
 

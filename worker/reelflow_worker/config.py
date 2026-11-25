@@ -33,6 +33,28 @@ class Settings(BaseSettings):
     worker_id: str = ""
     request_timeout_seconds: float = 30.0
 
+    # --- phase 2: pipeline -------------------------------------------------------
+    # Local directory for downloaded TikTok videos (deleted after all uploads).
+    download_dir: str = "downloads"
+    # Supabase Storage bucket used to host videos for Instagram (which needs a
+    # public URL). The bucket must exist and allow public reads.
+    storage_bucket: str = "videos"
+
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    default_openrouter_model: str = "openai/gpt-4o-mini"
+    default_nvidia_model: str = "meta/llama-3.1-70b-instruct"
+
+    scheduler_enabled: bool = False
+    scrape_poll_seconds: int = 300
+    describe_poll_seconds: int = 120
+    upload_poll_seconds: int = 60
+
+    apify_poll_seconds: float = 5.0
+    apify_max_wait_seconds: float = 300.0
+    ig_poll_seconds: float = 10.0
+    ig_max_wait_seconds: float = 600.0
+
     @field_validator("supabase_url")
     @classmethod
     def _check_url(cls, value: str) -> str:
@@ -85,6 +107,42 @@ class Settings(BaseSettings):
     def _check_timeout(cls, value: float) -> float:
         if not 1 <= value <= 300:
             raise ValueError("must be between 1 and 300 seconds")
+        return value
+
+    @field_validator("download_dir", "storage_bucket")
+    @classmethod
+    def _check_non_empty(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be empty")
+        return value.strip()
+
+    @field_validator("openrouter_base_url", "nvidia_base_url")
+    @classmethod
+    def _check_api_base_url(cls, value: str) -> str:
+        url = value.strip().rstrip("/")
+        if not url.startswith(("http://", "https://")) or len(url) < 10:
+            raise ValueError("must be a full URL such as https://openrouter.ai/api/v1")
+        return url
+
+    @field_validator("scrape_poll_seconds", "describe_poll_seconds", "upload_poll_seconds")
+    @classmethod
+    def _check_poll_seconds(cls, value: int) -> int:
+        if not 5 <= value <= 86400:
+            raise ValueError("must be between 5 and 86400 seconds")
+        return value
+
+    @field_validator("apify_poll_seconds", "ig_poll_seconds")
+    @classmethod
+    def _check_small_poll(cls, value: float) -> float:
+        if not 1 <= value <= 60:
+            raise ValueError("must be between 1 and 60 seconds")
+        return value
+
+    @field_validator("apify_max_wait_seconds", "ig_max_wait_seconds")
+    @classmethod
+    def _check_max_wait(cls, value: float) -> float:
+        if not 10 <= value <= 3600:
+            raise ValueError("must be between 10 and 3600 seconds")
         return value
 
     @cached_property

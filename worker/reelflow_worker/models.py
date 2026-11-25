@@ -54,3 +54,74 @@ class ConnectionSecret:
 
     def reveal(self) -> str:
         return self.value.get_secret_value()
+
+
+# ---------------------------------------------------------------- phase 2 ----
+AccountRow = dict[str, Any]  # kept loose: schema columns evolve per phase
+
+
+@dataclass(frozen=True)
+class TikTokProfile:
+    id: UUID
+    user_id: UUID
+    account_id: UUID
+    username: str
+    theme: str | None = None
+    video_limit: int = 500
+    active: bool = True
+    initial_scraped: bool = False
+    last_scraped_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class UserSettings:
+    user_id: UUID
+    ai_provider: Literal["openrouter", "nvidia"] = "openrouter"
+    ai_primary_model: str | None = None
+    ai_fallback_model: str | None = None
+    ai_requests_per_minute: int = 20
+    apify_actor_id: str = "clockworks~tiktok-scraper"
+    scrape_interval_hours: int = 24
+
+
+@dataclass(frozen=True)
+class Account:
+    id: UUID
+    user_id: UUID
+    name: str
+    timezone: str = "UTC"
+    videos_per_day: int = 1
+    posting_times: list[str] = field(default_factory=list)
+    enabled_platforms: list[Platform] = field(
+        default_factory=lambda: ["youtube", "instagram", "facebook"]
+    )
+    queue_mode: Literal["newest_first", "oldest_first"] = "newest_first"
+    max_attempts: int = 5
+    paused: bool = False
+
+
+@dataclass(frozen=True)
+class ScrapedItem:
+    """One TikTok video as returned by the scraper actor."""
+
+    tiktok_video_id: str | None
+    video_url: str
+    caption: str = ""
+
+
+@dataclass(frozen=True)
+class GeneratedMeta:
+    title: str
+    description: str
+
+
+@dataclass(frozen=True)
+class DownloadedVideo:
+    path: str
+    size_bytes: int
+
+
+@dataclass(frozen=True)
+class PublishOutcome:
+    external_id: str
+    external_url: str

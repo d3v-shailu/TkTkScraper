@@ -49,6 +49,8 @@ class ConnectionRepository:
         )
         secrets: list[ConnectionSecret] = []
         for row in rows:
+            if row.get("kind") != kind:  # defence in depth against filter mistakes
+                continue
             try:
                 plaintext = self._cipher.decrypt(
                     row["secret_ciphertext"], connection_aad(row["id"])

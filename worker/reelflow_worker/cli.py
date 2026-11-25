@@ -1,4 +1,4 @@
-"""Command line: `python -m reelflow_worker <doctor|serve|gen-key>`."""
+"""Command line: `python -m reelflow_worker <doctor|serve|run-once|gen-key>`."""
 
 from __future__ import annotations
 
@@ -80,11 +80,27 @@ def serve(settings: Settings) -> int:
     return 0
 
 
+def run_once(settings: Settings) -> int:
+    """Run one pass of scrape -> describe -> upload; useful with cron or for testing."""
+    import json
+
+    from .scheduler import run_all_cycles
+
+    db = _client(settings)
+    try:
+        summary = run_all_cycles(settings, db)
+    finally:
+        db.close()
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="reelflow-worker")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="verify configuration, encryption key and database")
-    sub.add_parser("serve", help="run the worker (health endpoints; scheduler arrives in phase 2)")
+    sub.add_parser("serve", help="run the worker (health endpoints + scheduler)")
+    sub.add_parser("run-once", help="run one pass of scrape/describe/upload and exit")
     sub.add_parser("gen-key", help="print a new random ENCRYPTION_KEY")
     args = parser.parse_args(argv)
 
@@ -99,6 +115,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     setup_logging(settings.log_level, settings.secret_values())
+    if args.command == "run-once":
+        return run_once(settings)
     return doctor(settings) if args.command == "doctor" else serve(settings)
 
 

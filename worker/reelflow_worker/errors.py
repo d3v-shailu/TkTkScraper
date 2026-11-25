@@ -17,7 +17,6 @@ class CryptoError(ReelflowError):
 
 class SupabaseError(ReelflowError):
     """The Supabase REST API returned an error (or could not be reached)."""
-
     def __init__(
         self,
         message: str,
@@ -41,3 +40,11 @@ class SupabaseError(ReelflowError):
         if self.status:
             parts.append(f"(HTTP {self.status})")
         return " ".join(parts)
+
+
+class DownloadError(ReelflowError):
+    """Fetching the video file (yt-dlp) failed."""
+
+
+class PublishError(ReelflowError):
+    """Uploading to a platform (YouTube / Instagram / Facebook) failed."""

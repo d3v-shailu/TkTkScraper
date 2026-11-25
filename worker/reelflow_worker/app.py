@@ -1,7 +1,8 @@
-"""HTTP surface of the worker: liveness/readiness only (Phase 2 adds the scheduler)."""
+"""HTTP surface of the worker: liveness/readiness plus the Phase 2 scheduler."""
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -12,6 +13,8 @@ from . import REQUIRED_SCHEMA_VERSION, __version__
 from .config import Settings
 from .errors import ReelflowError
 from .supabase_rest import SupabaseRest, eq
+
+log = logging.getLogger(__name__)
 
 
 def check_schema(db: SupabaseRest) -> int:
@@ -25,16 +28,80 @@ def check_schema(db: SupabaseRest) -> int:
         raise ReelflowError("schema_version is not a number") from exc
 
 
-def create_app(settings: Settings, db: SupabaseRest | None = None) -> FastAPI:
+def _run_job(settings: Settings, kind: str) -> None:
+    """Job entry point: fresh DB client per run so a hung request cannot poison the next."""
+    import time as _time
+
+    from .scheduler import describe_cycle, scrape_cycle, upload_cycle
+
+    db = SupabaseRest(
+        settings.supabase_url,
+        settings.supabase_service_role_key.get_secret_value(),
+        timeout=settings.request_timeout_seconds,
+    )
+    started = _time.monotonic()
+    try:
+        if kind == "scrape":
+            summary: object = scrape_cycle(settings, db)
+        elif kind == "describe":
+            summary = describe_cycle(settings, db)
+        else:
+            summary = upload_cycle(settings, db)
+        log.info("cycle %s finished in %.1fs: %s", kind, _time.monotonic() - started, summary)
+    except Exception:  # noqa: BLE001 - a job must never kill the scheduler
+        log.exception("cycle %s crashed", kind)
+    finally:
+        db.close()
+
+
+def build_scheduler(settings: Settings) -> Any:
+    """Background scheduler running the three cycles at their poll intervals."""
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    scheduler = BackgroundScheduler(timezone="UTC")
+    scheduler.add_job(
+        lambda: _run_job(settings, "scrape"),
+        "interval", seconds=settings.scrape_poll_seconds, id="scrape",
+        max_instances=1, coalesce=True, misfire_grace_time=60,
+    )
+    scheduler.add_job(
+        lambda: _run_job(settings, "describe"),
+        "interval", seconds=settings.describe_poll_seconds, id="describe",
+        max_instances=1, coalesce=True, misfire_grace_time=60,
+    )
+    scheduler.add_job(
+        lambda: _run_job(settings, "upload"),
+        "interval", seconds=settings.upload_poll_seconds, id="upload",
+        max_instances=1, coalesce=True, misfire_grace_time=60,
+    )
+    return scheduler
+
+
+def create_app(
+    settings: Settings,
+    db: SupabaseRest | None = None,
+    *,
+    scheduler: Any | None = None,
+    include_scheduler: bool | None = None,
+) -> FastAPI:
     client = db or SupabaseRest(
         settings.supabase_url,
         settings.supabase_service_role_key.get_secret_value(),
         timeout=settings.request_timeout_seconds,
     )
+    run_scheduler = (
+        include_scheduler if include_scheduler is not None else settings.scheduler_enabled
+    )
+    own_scheduler = scheduler or (build_scheduler(settings) if run_scheduler else None)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> Any:
+        if own_scheduler is not None:
+            own_scheduler.start()
+            log.info("scheduler started")
         yield
+        if own_scheduler is not None:
+            own_scheduler.shutdown(wait=False)
         if db is None:
             client.close()
 
