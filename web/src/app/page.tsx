@@ -1,14 +1,13 @@
-export default function Home() {
-  return (
-    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", textAlign: "center", padding: 24 }}>
-      <div>
-        <h1 style={{ fontSize: 40, margin: 0 }}>ReelFlow</h1>
-        <p style={{ opacity: 0.7 }}>Foundation is running. The dashboard arrives in phase 3.</p>
-        <p style={{ opacity: 0.5, fontSize: 14 }}>
-          Health: <a href="/api/health" style={{ color: "inherit" }}>/api/health</a> ·{" "}
-          <a href="/api/ready" style={{ color: "inherit" }}>/api/ready</a>
-        </p>
-      </div>
-    </main>
-  );
+import { supabaseServer } from "@/lib/supabase/server";
+import Landing from "@/components/landing";
+
+export const dynamic = "force-dynamic";
+
+/** Public animated landing page. Signed-in users get dashboard CTAs. */
+export default async function Home() {
+  const db = await supabaseServer();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  return <Landing loggedIn={Boolean(user)} />;
 }

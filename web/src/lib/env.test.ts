@@ -6,6 +6,8 @@ const good = {
   SUPABASE_URL: "https://abc.supabase.co/",
   SUPABASE_ANON_KEY: "a".repeat(40),
   SUPABASE_SERVICE_ROLE_KEY: "s".repeat(40),
+  NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co",
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: "a".repeat(40),
   ENCRYPTION_KEY: generateKey(),
 };
 

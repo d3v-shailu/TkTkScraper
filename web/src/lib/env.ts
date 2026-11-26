@@ -17,6 +17,12 @@ const schema = z.object({
     .refine((v) => /^https?:\/\/.{3,}/.test(v), "must be a full URL such as https://abcdxyz.supabase.co"),
   SUPABASE_ANON_KEY: z.string().trim().min(20, "looks too short; use the anon/public key"),
   SUPABASE_SERVICE_ROLE_KEY: z.string().trim().min(20, "looks too short; use the service_role key"),
+  // Public (browser) values: the anon key is designed to be public; RLS protects the data.
+  NEXT_PUBLIC_SUPABASE_URL: z
+    .string()
+    .trim()
+    .refine((v) => /^https?:\/\/.{3,}/.test(v), "must be a full URL such as https://abcdxyz.supabase.co"),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().trim().min(20, "looks too short; use the anon/public key"),
   ENCRYPTION_KEY: keyField,
   ENCRYPTION_KEY_PREVIOUS: z
     .string()
