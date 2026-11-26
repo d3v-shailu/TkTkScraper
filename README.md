@@ -4,16 +4,17 @@ Open-source automation that **scrapes TikTok profiles, writes titles/description
 videos to YouTube, Instagram and Facebook on a schedule**, with a dashboard to run it all.
 Bring your own keys: Supabase, Apify, OpenRouter or NVIDIA, and your platform tokens. Nothing is shared.
 
-> **Status: Phase 2 of 4 (pipeline).** Database, security, configuration, Docker and CI are done and
+> **Status: Phase 3 of 4 (dashboard UI).** Database, security, configuration, Docker and CI are done and
 > tested (phase 1). The worker pipeline — Apify scraping, AI descriptions, yt-dlp download and
 > YouTube/Instagram/Facebook publishing on a schedule — is done and tested (phase 2).
-> The dashboard UI (phase 3) is next.
+> The dashboard UI — landing, auth, onboarding wizard, overview/queue/profiles/connections/logs —
+> is done and tested (phase 3).
 
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Monorepo, Supabase schema + RLS, queue logic, encryption, config, Docker, CI | **done** |
 | 2 | Worker: Apify scraper, AI descriptions, scheduler, YouTube/Instagram/Facebook uploaders | **done** |
-| 3 | Dashboard: auth, onboarding wizard, profiles, queue, connections, logs, animated UI | next |
+| 3 | Dashboard: auth, onboarding wizard, profiles, queue, connections, logs, animated UI | **done** |
 | 4 | Hardening: retries, notifications, docs, release | planned |
 
 ## Quick start
@@ -34,6 +35,8 @@ Bring your own keys: Supabase, Apify, OpenRouter or NVIDIA, and your platform to
    docker compose up --build
    ```
    Web: http://localhost:3000 (`/api/health`, `/api/ready`). Worker health: http://127.0.0.1:8080/readyz.
+
+Full configuration reference: [CONFIGURATION.md](CONFIGURATION.md).
 
 Check your setup without Docker:
 
