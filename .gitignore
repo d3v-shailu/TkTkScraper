@@ -9,3 +9,8 @@ __pycache__/
 *.db
 .env
 *.tsbuildinfo
+
+# local runtime artifacts
+*.log
+*.pid
+supabase-env.txt
