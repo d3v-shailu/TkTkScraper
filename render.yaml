@@ -39,16 +39,19 @@ services:
         sync: false # only if you rotate keys
 
   # ---------------------------------------------------------------------------
-  # Worker — Python scheduler (must run continuously)
+  # Worker — Python scheduler, deployed as a FREE web service (no card needed)
+  # The worker already serves /healthz on 8080; a free external ping
+  # (cron-job.org every 10 min) keeps Render from sleeping it.
   # ---------------------------------------------------------------------------
-  - type: worker
+  - type: web
     name: tiktokuploader-worker
     runtime: docker
     dockerfilePath: ./worker/Dockerfile
-    plan: starter # background workers have no free tier
+    plan: free # upgrade to a Background Worker (starter) if you drop the ping trick
     region: oregon
     branch: main
     autoDeploy: true
+    healthCheckPath: /healthz
     envVars:
       - key: SUPABASE_URL
         sync: false

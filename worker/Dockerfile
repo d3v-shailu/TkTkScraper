@@ -1,5 +1,7 @@
 FROM python:3.12-slim AS base
-ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
+    # HF Spaces has no persistent disk; keep temp downloads off /app
+    DOWNLOAD_DIR=/tmp/downloads
 WORKDIR /app
 
 COPY pyproject.toml ./
