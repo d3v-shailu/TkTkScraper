@@ -1,0 +1,70 @@
+# Render Blueprint for TikTokUploader (ReelFlow)
+# Deploy: push this file to your repo root, then in Render:
+#   New > Blueprint > select this repo > Apply
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  # ---------------------------------------------------------------------------
+  # Web — Next.js frontend + API routes
+  # ---------------------------------------------------------------------------
+  - type: web
+    name: tiktokuploader-web
+    runtime: docker
+    dockerfilePath: ./web/Dockerfile
+    dockerCommand: node server.js
+    plan: starter # use "free" to test, but it spins down when idle
+    region: oregon # pick the region closest to your users
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      # Public values baked into the browser bundle at BUILD time —
+      # set these in the Render dashboard before the first build.
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false # set to https://tiktokuploader-web.onrender.com after first deploy
+      # Server-side secrets
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: ENCRYPTION_KEY
+        generateValue: true # generated once, kept across deploys
+      - key: ENCRYPTION_KEY_PREVIOUS
+        sync: false # only if you rotate keys
+
+  # ---------------------------------------------------------------------------
+  # Worker — Python scheduler (must run continuously)
+  # ---------------------------------------------------------------------------
+  - type: worker
+    name: tiktokuploader-worker
+    runtime: docker
+    dockerfilePath: ./worker/Dockerfile
+    plan: starter # background workers have no free tier
+    region: oregon
+    branch: main
+    autoDeploy: true
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false # same value as the web service — set it in the dashboard
+      - key: ENCRYPTION_KEY_PREVIOUS
+        sync: false
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      - key: WORKER_ID
+        value: render-worker-1
+      - key: LOG_LEVEL
+        value: INFO
+      - key: HEALTH_HOST
+        value: "0.0.0.0"
+      - key: HEALTH_PORT
+        value: "8080"
