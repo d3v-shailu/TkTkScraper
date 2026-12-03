@@ -20,7 +20,7 @@ Bring your own keys: Supabase, Apify, OpenRouter or NVIDIA, and your platform to
 ## Quick start
 
 1. **Create a Supabase project** (cloud, or `supabase start` locally).
-2. **Apply the schema.** Paste `supabase/setup.sql` into the Supabase SQL editor,
+2. **Apply the schema.** Paste `supabase/bundle.sql` into the Supabase SQL editor,
    or run the files in `supabase/migrations/` in order.
 3. **Configure.**
    ```bash

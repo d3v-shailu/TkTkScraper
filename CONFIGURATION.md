@@ -80,7 +80,7 @@ Invalid values fail fast at startup with a plain-language list of every problem
 ## 2. Supabase project setup (one-time)
 
 1. **Create the project** (cloud, or `supabase start` locally).
-2. **Apply the schema**: paste `supabase/setup.sql` into the SQL editor, or run
+2. **Apply the schema**: paste `supabase/bundle.sql` into the SQL editor, or run
    `supabase/migrations/0001_schema.sql` then `0002_queue_functions.sql` in order.
    This creates the tables, RLS policies, and the queue/scheduling SQL functions.
 3. **Create the Storage bucket**: a **public** bucket named `videos` (or set

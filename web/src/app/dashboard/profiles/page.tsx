@@ -129,9 +129,35 @@ export default function ProfilesPage() {
   const [theme, setTheme] = useState("");
   const [limit, setLimit] = useState("50");
   const [accountId, setAccountId] = useState("");
+  const [brandName, setBrandName] = useState("");
+  const [brandBusy, setBrandBusy] = useState(false);
 
   const accountList = accounts.data?.accounts ?? [];
   const profileList = profiles.data?.profiles ?? [];
+
+  async function addBrand(e: React.FormEvent) {
+    e.preventDefault();
+    const name = brandName.trim();
+    if (!name) return;
+    setBrandBusy(true);
+    setError("");
+    try {
+      await apiSend("/api/accounts", "POST", {
+        name,
+        timezone: "UTC",
+        videos_per_day: 1,
+        posting_times: ["09:00"],
+        enabled_platforms: ["youtube"],
+        queue_mode: "newest_first",
+      });
+      setBrandName("");
+      await accounts.refetch();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBrandBusy(false);
+    }
+  }
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -242,7 +268,27 @@ export default function ProfilesPage() {
             <CardTitle className="flex items-center gap-2">
             <UserRoundPlus size={14} className="text-accent" /> Add TikTok profile
           </CardTitle>
-            <form onSubmit={add} className="mt-3 space-y-3">
+            {accountList.length === 0 ? (
+              <form onSubmit={addBrand} className="mt-3 space-y-3">
+                <p className="text-[11px] leading-relaxed text-muted">
+                  A TikTok profile belongs to a brand, and there are no brands yet. Create one here
+                  (schedule can be changed later) or run the onboarding wizard.
+                </p>
+                <Field label="Brand name">
+                  <Input
+                    required
+                    value={brandName}
+                    onChange={(e) => setBrandName(e.target.value)}
+                    placeholder="My brand"
+                  />
+                </Field>
+                <ErrorNote>{error}</ErrorNote>
+                <Button type="submit" disabled={brandBusy} className="w-full">
+                  {brandBusy ? "Creating…" : "Create brand"}
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={add} className="mt-3 space-y-3">
               <Field label="Brand">
                 <Select value={accountId || accountList[0]?.id} onChange={(e) => setAccountId(e.target.value)}>
                   {accountList.map((a) => (
@@ -266,6 +312,7 @@ export default function ProfilesPage() {
                 {busy ? "Adding…" : "Add profile"}
               </Button>
             </form>
+            )}
           </Card>
         </FadeIn>
 

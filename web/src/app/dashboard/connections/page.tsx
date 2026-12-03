@@ -132,6 +132,12 @@ export default function ConnectionsPage() {
                   </Select>
                 </Field>
               ) : null}
+              {spec.perAccount && accountList.length === 0 ? (
+                <p className="text-[11px] leading-relaxed text-err">
+                  No brands yet — create one on the Brands & profiles page (or the onboarding wizard)
+                  first; {spec.title} connections belong to a brand.
+                </p>
+              ) : null}
               {spec.secretFields.map((f) => (
                 <Field key={f.name} label={f.label}>
                   <Input
@@ -157,7 +163,11 @@ export default function ConnectionsPage() {
                 <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="default" />
               </Field>
               <ErrorNote>{error}</ErrorNote>
-              <Button type="submit" disabled={busy} className="w-full">
+              <Button
+                type="submit"
+                disabled={busy || (spec.perAccount && accountList.length === 0)}
+                className="w-full"
+              >
                 {busy ? "Saving…" : `Add ${spec.title} connection`}
               </Button>
             </form>
