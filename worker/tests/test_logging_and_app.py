@@ -5,12 +5,10 @@ from __future__ import annotations
 import logging
 
 from fastapi.testclient import TestClient
-
 from reelflow_worker import __version__
 from reelflow_worker.app import check_schema, create_app
 from reelflow_worker.errors import ReelflowError
 from reelflow_worker.logging_setup import RedactingFilter, setup_logging
-from reelflow_worker.supabase_rest import SupabaseRest
 
 
 # ---------------------------------------------------------------- redaction --

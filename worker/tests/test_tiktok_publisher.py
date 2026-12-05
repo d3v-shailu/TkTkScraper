@@ -9,8 +9,6 @@ from uuid import uuid4
 
 import httpx
 import pytest
-
-from tests.helpers import FakeDb, encrypt_for
 from reelflow_worker.crypto import connection_aad
 from reelflow_worker.downloads import download_direct, is_direct_media
 from reelflow_worker.errors import DownloadError, PublishError
@@ -18,6 +16,8 @@ from reelflow_worker.models import ConnectionSecret, DownloadedVideo
 from reelflow_worker.publishers import build_publisher
 from reelflow_worker.publishers.tiktok import build_tiktok
 from reelflow_worker.repositories.connections import ConnectionRepository
+
+from tests.helpers import FakeDb, encrypt_for
 
 SECRET = json.dumps(
     {"refresh_token": "rt-1", "client_key": "key-1", "client_secret": "sec-1"}
@@ -40,7 +40,11 @@ def make_publisher(
     handler=None,
     **kwargs,
 ):
-    saver = (lambda plaintext: saved_secrets.append(plaintext)) if saved_secrets is not None else None
+    saver = (
+        (lambda plaintext: saved_secrets.append(plaintext))
+        if saved_secrets is not None
+        else None
+    )
     return build_tiktok(
         SECRET,
         {},

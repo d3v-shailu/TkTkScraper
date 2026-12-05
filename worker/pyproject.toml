@@ -16,9 +16,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.2",
-    "mypy>=1.10",
-    "ruff>=0.6",
+    # pinned exactly: lint/type rules differ across minor versions, and CI must
+    # run the same tools as local development (bump deliberately, together)
+    "pytest==9.2.0",
+    "mypy==2.4.1",
+    "ruff==0.17.6",
 ]
 
 [build-system]

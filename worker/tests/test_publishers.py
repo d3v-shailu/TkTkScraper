@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import httpx
 import pytest
 from pydantic import SecretStr
-
 from reelflow_worker.errors import PublishError
 from reelflow_worker.models import ConnectionSecret, DownloadedVideo
 from reelflow_worker.publishers import PublisherError, build_publisher
@@ -13,7 +14,6 @@ from reelflow_worker.publishers.base import parse_secret_json
 from reelflow_worker.publishers.facebook import FacebookPublisher
 from reelflow_worker.publishers.instagram import InstagramPublisher, build_instagram
 from reelflow_worker.publishers.youtube import YouTubePublisher
-from uuid import uuid4
 
 VIDEO = DownloadedVideo(path="video.mp4", size_bytes=1234)
 
@@ -35,7 +35,6 @@ def test_parse_secret_json_requires_fields() -> None:
 
 # ---------------------------------------------------------------- youtube ---
 def youtube_transport(capture: dict):
-    state = {"calls": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -59,7 +58,9 @@ def test_youtube_publish_flow(tmp_path, monkeypatch) -> None:
     file.write_bytes(b"0" * 1234)
     video = DownloadedVideo(path=str(file), size_bytes=1234)
     capture: dict = {}
-    publisher = YouTubePublisher("r-tok", "cid", "csec", transport=httpx.MockTransport(youtube_transport(capture)))
+    publisher = YouTubePublisher(
+        "r-tok", "cid", "csec", transport=httpx.MockTransport(youtube_transport(capture))
+    )
     result = publisher.publish(video, title="My Title", description="Desc")
     assert result.external_id == "yt-vid-1"
     assert result.external_url == "https://youtu.be/yt-vid-1"
@@ -164,7 +165,9 @@ def test_instagram_processing_error_raises() -> None:
             return httpx.Response(200, json={"id": "c1"})
         return httpx.Response(200, json={"status_code": "ERROR", "status": "bad video"})
 
-    publisher = InstagramPublisher("t", "ig-user", "https://x/v.mp4", transport=httpx.MockTransport(handler))
+    publisher = InstagramPublisher(
+        "t", "ig-user", "https://x/v.mp4", transport=httpx.MockTransport(handler)
+    )
     with pytest.raises(PublishError, match="bad video"):
         publisher.publish(VIDEO, title="t", description="d")
 
@@ -176,15 +179,22 @@ def test_instagram_requires_ig_user_id() -> None:
 
 # ---------------------------------------------------------------- factory ---
 def test_build_publisher_routes_by_platform(make_settings) -> None:
-    yt = build_publisher("youtube", connection("youtube", '{"refresh_token":"r","client_id":"c","client_secret":"s"}', {}))
+    yt = build_publisher(
+        "youtube",
+        connection("youtube", '{"refresh_token":"r","client_id":"c","client_secret":"s"}', {}),
+    )
     assert isinstance(yt, YouTubePublisher)
-    fb = build_publisher("facebook", connection("facebook", '{"access_token":"t"}', {"page_id": "p1"}))
+    fb = build_publisher(
+        "facebook", connection("facebook", '{"access_token":"t"}', {"page_id": "p1"})
+    )
     assert isinstance(fb, FacebookPublisher)
 
 
 def test_build_publisher_instagram_needs_storage(make_settings) -> None:
     with pytest.raises(PublisherError, match="Storage"):
-        build_publisher("instagram", connection("instagram", '{"access_token":"t"}', {"ig_user_id": "ig"}))
+        build_publisher(
+            "instagram", connection("instagram", '{"access_token":"t"}', {"ig_user_id": "ig"})
+        )
 
 
 def test_build_publisher_unknown_platform(make_settings) -> None:

@@ -7,7 +7,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-
 from reelflow_worker.downloads import download_video, remove_file
 from reelflow_worker.errors import DownloadError
 from reelflow_worker.storage import StorageError, SupabaseStorage
@@ -51,7 +50,8 @@ def test_download_video_builds_yt_dlp_command(tmp_path: Path) -> None:
 def test_download_video_nonzero_exit_raises(tmp_path: Path) -> None:
     with pytest.raises(DownloadError, match="exit 1"):
         download_video(
-            "https://tiktok.com/x", dest_dir=tmp_path, video_id="v", runner=fake_runner(returncode=1)
+            "https://tiktok.com/x", dest_dir=tmp_path, video_id="v",
+            runner=fake_runner(returncode=1),
         )
 
 
@@ -82,7 +82,8 @@ def test_remove_file_is_best_effort(tmp_path: Path) -> None:
 # --------------------------------------------------------------- storage ----
 def make_storage(handler) -> SupabaseStorage:
     return SupabaseStorage(
-        "https://abcdxyz.supabase.co", "service-key", bucket="videos", transport=httpx.MockTransport(handler)
+        "https://abcdxyz.supabase.co", "service-key", bucket="videos",
+        transport=httpx.MockTransport(handler),
     )
 
 
@@ -114,6 +115,8 @@ def test_storage_upload_rejects_missing_file(tmp_path: Path) -> None:
 def test_storage_upload_error_includes_message(tmp_path: Path) -> None:
     file = tmp_path / "x.mp4"
     file.write_bytes(b"data")
-    storage = make_storage(lambda r: httpx.Response(403, json={"message": "new object violates RLS"}))
+    storage = make_storage(
+        lambda r: httpx.Response(403, json={"message": "new object violates RLS"})
+    )
     with pytest.raises(StorageError, match="403.*RLS"):
         storage.upload_file(file, "x")

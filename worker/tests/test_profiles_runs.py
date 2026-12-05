@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from tests.helpers import FakeDb
 from reelflow_worker.repositories.profiles import (
     all_profiles,
     get_user_settings,
@@ -18,6 +17,8 @@ from reelflow_worker.repositories.runs import (
     start_scrape_run,
     start_upload_run,
 )
+
+from tests.helpers import FakeDb
 
 USER = "a0000000-0000-0000-0000-00000000000a"
 ACCOUNT = "a1000000-0000-0000-0000-000000000001"
@@ -74,10 +75,12 @@ def test_get_user_settings_reads_row() -> None:
 
 def test_profiles_due_merges_never_scraped_and_overdue() -> None:
     rows = [
-        {"id": "00000000-0000-0000-0000-000000000001", "user_id": USER, "account_id": ACCOUNT, "username": "a",
+        {"id": "00000000-0000-0000-0000-000000000001", "user_id": USER,
+         "account_id": ACCOUNT, "username": "a",
          "theme": None, "video_limit": 10, "active": True,
          "initial_scraped": False, "last_scraped_at": None},
-        {"id": "00000000-0000-0000-0000-000000000002", "user_id": USER, "account_id": ACCOUNT, "username": "b",
+        {"id": "00000000-0000-0000-0000-000000000002", "user_id": USER,
+         "account_id": ACCOUNT, "username": "b",
          "theme": "x", "video_limit": 10, "active": True,
          "initial_scraped": True, "last_scraped_at": "2026-01-01T00:00:00+00:00"},
     ]
@@ -88,7 +91,8 @@ def test_profiles_due_merges_never_scraped_and_overdue() -> None:
 
 
 def test_profiles_due_deduplicates_overlap() -> None:
-    row = {"id": "00000000-0000-0000-0000-000000000001", "user_id": USER, "account_id": ACCOUNT, "username": "a",
+    row = {"id": "00000000-0000-0000-0000-000000000001", "user_id": USER,
+           "account_id": ACCOUNT, "username": "a",
            "theme": None, "video_limit": 10, "active": True,
            "initial_scraped": False, "last_scraped_at": None}
     db = FakeDb({"select:tiktok_profiles": lambda kw: [row, dict(row)]})
@@ -98,7 +102,8 @@ def test_profiles_due_deduplicates_overlap() -> None:
 
 def test_all_profiles_returns_every_profile() -> None:
     db = FakeDb({"select:tiktok_profiles": lambda kw: [
-        {"id": "00000000-0000-0000-0000-000000000001", "user_id": USER, "account_id": ACCOUNT, "username": "a",
+        {"id": "00000000-0000-0000-0000-000000000001", "user_id": USER,
+         "account_id": ACCOUNT, "username": "a",
          "theme": "t", "video_limit": 5, "active": False,
          "initial_scraped": True, "last_scraped_at": None},
     ]})

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from uuid import uuid4
-
-from tests.helpers import FakeDb, encrypt_for
 from reelflow_worker.config import Settings
 from reelflow_worker.health import CheckResult, connections_cycle
 from reelflow_worker.supabase_rest import SupabaseError
+
+from tests.helpers import FakeDb, encrypt_for
 
 USER = "a0000000-0000-0000-0000-00000000000a"
 ACCOUNT = "a1000000-0000-0000-0000-000000000001"
@@ -16,7 +15,9 @@ YT_CONN = "c0000000-0000-0000-0000-000000000001"
 SECRET_JSON = '{"refresh_token":"r","client_id":"c","client_secret":"s"}'
 
 
-def connection_row(kind: str = "youtube", *, ciphertext: str | None = None, **overridable: object) -> dict:
+def connection_row(
+    kind: str = "youtube", *, ciphertext: str | None = None, **overridable: object
+) -> dict:
     row = {
         "id": YT_CONN, "user_id": USER, "account_id": ACCOUNT, "kind": kind,
         "label": "default", "secret_ciphertext": ciphertext or "", "metadata": {},
@@ -132,7 +133,9 @@ def test_metadata_is_passed_to_checker(make_settings) -> None:
         [connection_row(ciphertext=ciphertext, metadata={"page_id": "123"})],
     )
     connections_cycle(
-        settings, db, checker=lambda kind, secret, meta: seen.append((kind, secret, dict(meta))) or CheckResult(True)
+        settings, db,
+        checker=lambda kind, secret, meta: seen.append((kind, secret, dict(meta)))
+        or CheckResult(True),
     )
     assert seen == [("youtube", SECRET_JSON, {"page_id": "123"})]
 

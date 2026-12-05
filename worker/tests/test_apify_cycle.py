@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import httpx
 import pytest
-
-from tests.helpers import FakeDb, encrypt_for
 from reelflow_worker.apify import ApifyError, ApifyScraper
 from reelflow_worker.scheduler import scrape_cycle
+
+from tests.helpers import FakeDb, encrypt_for
 
 USER = "a0000000-0000-0000-0000-00000000000a"
 ACCOUNT = "a1000000-0000-0000-0000-000000000001"
@@ -42,7 +42,9 @@ def run_sequence(responses):
             n = calls["n"]
             calls["n"] += 1
             status = responses[n] if n < len(responses) else responses[-1]
-            return httpx.Response(200, json={"data": {"status": status, "defaultDatasetId": "ds-1"}})
+            return httpx.Response(
+                200, json={"data": {"status": status, "defaultDatasetId": "ds-1"}}
+            )
         if path.startswith("/v2/datasets/"):
             return httpx.Response(200, json=[
                 {"id": "7123", "text": "funny cat #pets", "webVideoUrl": "https://tiktok.com/@u/video/7123"},
@@ -56,7 +58,11 @@ def run_sequence(responses):
 
 
 def test_scrape_profile_maps_items_and_drops_bad_rows(make_settings) -> None:
-    scraper = ApifyScraper("apify_token", transport=apify_transport(run_sequence(["RUNNING", "SUCCEEDED"])), sleep=lambda s: None)
+    scraper = ApifyScraper(
+        "apify_token",
+        transport=apify_transport(run_sequence(["RUNNING", "SUCCEEDED"])),
+        sleep=lambda s: None,
+    )
     items = scraper.scrape_profile("creator.one", limit=50, actor_id="clockworks~tiktok-scraper")
     assert [(i.tiktok_video_id, i.video_url) for i in items] == [
         ("7123", "https://tiktok.com/@u/video/7123"),
@@ -106,7 +112,11 @@ def make_db(make_settings) -> tuple[FakeDb, object]:
             "metadata": {}, "status": "connected",
         }],
         "select:tiktok_profiles": lambda kw: [dict(PROFILE_ROW)],
-        "rpc:enqueue_video": lambda p: {"video_id": "00000000-0000-0000-0000-00000000000a", "inserted": True, "queue_rank": 1024},
+        "rpc:enqueue_video": lambda p: {
+            "video_id": "00000000-0000-0000-0000-00000000000a",
+            "inserted": True,
+            "queue_rank": 1024,
+        },
         "rpc:acquire_lease": lambda p: True,
         "rpc:release_lease": lambda p: None,
         "insert:scrape_runs": lambda rows: [],

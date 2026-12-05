@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
-
 import pytest
-
 from reelflow_worker.config import Settings, load_settings
 
 VALID: dict[str, str] = {

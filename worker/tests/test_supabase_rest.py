@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import httpx
 import pytest
-
-from reelflow_worker.supabase_rest import SupabaseRest, eq, is_null
 from reelflow_worker.errors import SupabaseError
+from reelflow_worker.supabase_rest import SupabaseRest, eq, is_null
 
 BASE = "https://abcdxyz.supabase.co"
 KEY = "service-role-key-" + "x" * 24

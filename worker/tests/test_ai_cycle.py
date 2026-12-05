@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import httpx
 import pytest
-
-from tests.helpers import FakeDb, encrypt_for
 from reelflow_worker.ai import AIError, OpenAICompatibleProvider, parse_model_output
 from reelflow_worker.scheduler import describe_cycle
+
+from tests.helpers import FakeDb, encrypt_for
 
 USER = "a0000000-0000-0000-0000-00000000000a"
 ACCOUNT = "a1000000-0000-0000-0000-000000000001"
@@ -60,7 +60,9 @@ def test_parse_model_output_falls_back_when_json_fields_are_not_strings() -> Non
 
 
 # ------------------------------------------------------------ provider ------
-def chat_transport(capture: dict, status: int = 200, content: str = '{"title":"T","description":"D"}'):
+def chat_transport(
+    capture: dict, status: int = 200, content: str = '{"title":"T","description":"D"}'
+):
     def handler(request: httpx.Request) -> httpx.Response:
         capture["auth"] = request.headers.get("Authorization")
         capture["body"] = request.read()
@@ -112,7 +114,9 @@ def test_provider_bad_shape_is_an_error(make_settings) -> None:
 
 
 # ------------------------------------------------------------ cycle ---------
-def make_db(make_settings, *, provider: str = "openrouter", token: str | None = "ai-key") -> tuple[FakeDb, object]:
+def make_db(
+    make_settings, *, provider: str = "openrouter", token: str | None = "ai-key"
+) -> tuple[FakeDb, object]:
     settings = make_settings()
     kind = provider
     cipher_row = encrypt_for(settings, CONNECTION, token) if token else None
@@ -151,7 +155,9 @@ def test_describe_cycle_updates_video(make_settings) -> None:
 
             return GeneratedMeta(title="AI title", description="AI description")
 
-    totals = describe_cycle(settings, db, provider_factory=lambda *a: FakeProvider(), sleep=lambda s: None)
+    totals = describe_cycle(
+        settings, db, provider_factory=lambda *a: FakeProvider(), sleep=lambda s: None
+    )
     assert totals == {"accounts": 1, "described": 1, "failed": 0}
     assert calls and calls[0][0] == "raw caption"
     updates = [c for c in db.calls if c[0] == "update" and c[1] == "videos"]
@@ -176,7 +182,9 @@ def test_describe_cycle_counts_provider_failures(make_settings) -> None:
         def generate(self, caption: str, *, theme: str | None):
             raise AIError("quota exhausted")
 
-    totals = describe_cycle(settings, db, provider_factory=lambda *a: Broken(), sleep=lambda s: None)
+    totals = describe_cycle(
+        settings, db, provider_factory=lambda *a: Broken(), sleep=lambda s: None
+    )
     assert totals == {"accounts": 1, "described": 0, "failed": 1}
 
 

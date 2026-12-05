@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from reelflow_worker.hygiene import record_heartbeat, storage_cleanup_cycle
 
 from tests.helpers import FakeDb
-from reelflow_worker.config import Settings
-from reelflow_worker.hygiene import record_heartbeat, storage_cleanup_cycle
 
 TEMP_FILE = "a0000000-0000-0000-0000-00000000000a/00000000-0000-0000-0000-00000000000a.mp4"
 UPLOAD_FILE = "a0000000-0000-0000-0000-00000000000a/uploads/abc.mp4"
@@ -90,7 +89,7 @@ def test_cleanup_deletes_uploads_of_done_videos(make_settings, make_db) -> None:
     # video exists but every platform row is terminal (empty select) -> deletable
     db = make_db({"select:videos": lambda kw: [{"id": VIDEO}]})
     storage = FakeStorage([{"name": UPLOAD_FILE}])
-    counts = storage_cleanup_cycle(make_settings(), db, storage_factory=lambda: storage)
+    storage_cleanup_cycle(make_settings(), db, storage_factory=lambda: storage)
     assert storage.deleted == [UPLOAD_FILE]
 
 

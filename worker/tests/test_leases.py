@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from tests.helpers import FakeDb
 from reelflow_worker.errors import SupabaseError
 from reelflow_worker.leases import acquire_lease, release_lease
 from reelflow_worker.scheduler import scrape_cycle
+
+from tests.helpers import FakeDb
 
 
 def test_acquire_lease_returns_rpc_result() -> None:

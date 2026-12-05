@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from reelflow_worker.crypto import Cipher, connection_aad, generate_key, key_id, parse_key
 from reelflow_worker.errors import CryptoError
 

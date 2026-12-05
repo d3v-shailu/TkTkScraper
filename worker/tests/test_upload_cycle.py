@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from uuid import uuid4
 
-import pytest
-from pydantic import SecretStr
+from reelflow_worker.errors import PublishError
+from reelflow_worker.models import DownloadedVideo
+from reelflow_worker.scheduler import run_all_cycles, upload_cycle
 
 from tests.helpers import FakeDb, encrypt_for
-from reelflow_worker.errors import PublishError
-from reelflow_worker.models import ConnectionSecret, DownloadedVideo
-from reelflow_worker.scheduler import run_all_cycles, upload_cycle
 
 USER = "a0000000-0000-0000-0000-00000000000a"
 ACCOUNT = "a1000000-0000-0000-0000-000000000001"
@@ -22,7 +19,8 @@ FB_CONN = "c0000000-0000-0000-0000-000000000003"
 
 ACCOUNT_ROW = {
     "id": ACCOUNT, "user_id": USER, "name": "Brand", "timezone": "UTC",
-    "videos_per_day": 2, "posting_times": [], "enabled_platforms": ["youtube", "instagram", "facebook"],
+    "videos_per_day": 2, "posting_times": [],
+    "enabled_platforms": ["youtube", "instagram", "facebook"],
     "queue_mode": "newest_first", "max_attempts": 5, "paused": False,
 }
 
@@ -37,7 +35,9 @@ def claimed_rows(platforms: list[str]) -> list[dict]:
     ]
 
 
-def make_db(make_settings, *, can_upload: bool = True, claimed: list[dict] | None = None) -> tuple[FakeDb, object]:
+def make_db(
+    make_settings, *, can_upload: bool = True, claimed: list[dict] | None = None
+) -> tuple[FakeDb, object]:
     settings = make_settings()
     yt = encrypt_for(settings, YT_CONN, '{"refresh_token":"r","client_id":"c","client_secret":"s"}')
     ig = encrypt_for(settings, IG_CONN, '{"access_token":"ig-tok"}')
@@ -97,13 +97,14 @@ def fake_publishers(record: list):
 
 
 def test_upload_cycle_publishes_all_platforms(make_settings, tmp_path) -> None:
-    db, settings = make_db(make_settings, claimed=claimed_rows(["youtube", "instagram", "facebook"]))
+    db, settings = make_db(
+        make_settings, claimed=claimed_rows(["youtube", "instagram", "facebook"])
+    )
     record: list = []
     storages = []
 
     def storage_factory():
         storages.append(True)
-        from reelflow_worker.storage import SupabaseStorage
 
         class FakeStorage:
             def upload_file(self, path, object_name):

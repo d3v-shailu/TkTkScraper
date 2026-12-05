@@ -5,7 +5,6 @@ from __future__ import annotations
 import socket
 
 import pytest
-
 from reelflow_worker.config import load_settings
 from reelflow_worker.crypto import parse_key
 from reelflow_worker.errors import ConfigError

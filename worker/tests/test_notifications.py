@@ -5,8 +5,6 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
-
-from tests.helpers import FakeDb, encrypt_for
 from reelflow_worker.models import Account, TikTokProfile, UserSettings
 from reelflow_worker.notify import (
     Notifier,
@@ -15,6 +13,8 @@ from reelflow_worker.notify import (
     send_pass_summary,
 )
 from reelflow_worker.repositories.logs import ActivityLog
+
+from tests.helpers import FakeDb, encrypt_for
 
 USER = "a0000000-0000-0000-0000-00000000000a"
 ACCOUNT = "a1000000-0000-0000-0000-000000000001"
