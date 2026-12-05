@@ -4,7 +4,8 @@
 -- ---------------------------------------------------------------- fixtures --
 insert into auth.users (id, email) values
   ('a0000000-0000-0000-0000-00000000000a', 'a@example.com'),
-  ('b0000000-0000-0000-0000-00000000000b', 'b@example.com');
+  ('b0000000-0000-0000-0000-00000000000b', 'b@example.com'),
+  ('c0000000-0000-0000-0000-00000000000c', 'c@example.com');
 
 insert into public.accounts (id, user_id, name, slug, timezone, videos_per_day) values
   ('a1000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-00000000000a', 'Brand One', 'brand-one', 'Asia/Kolkata', 2),
@@ -21,6 +22,15 @@ insert into public.tiktok_profiles (id, user_id, account_id, username) values
 do $$ begin
   assert (select count(*) from public.user_settings) = 2, 'handle_new_user should create settings rows';
   assert (select scrape_interval_hours from public.user_settings limit 1) = 24, 'default interval is 24h';
+end $$;
+
+-- ------------------------------------- new user gets a personal organization --
+do $$ begin
+  assert (select count(*) from public.organizations) = 2, 'each user gets one organization';
+  assert (select count(*) from public.memberships where role = 'owner') = 2, 'owners are members of their org';
+  assert (select count(*) from public.memberships where email = 'a@example.com') = 1, 'membership carries the email';
+  assert (select subscription_status from public.organizations limit 1) = 'trialing', 'new orgs start on a trial';
+  assert (select public.effective_plan_for_user('a0000000-0000-0000-0000-00000000000a')) = 'pro', 'trial means pro';
 end $$;
 
 -- ------------------------------------------------------- basic constraints ---
@@ -270,6 +280,48 @@ rollback;
 do $$ begin
   assert (select count(*) from public.accounts where slug = 'brand-one') = 1, 'A''s account survived B''s delete attempt';
 end $$;
+
+-- ------------------- teams & billing: members, limits, effective plan --------
+begin;
+  -- C joins A's organization as a member (service-role style write)
+  insert into public.memberships (org_id, user_id, role, email)
+  select o.id, 'c0000000-0000-0000-0000-00000000000c', 'member', 'c@example.com'
+  from public.organizations o where o.owner_user_id = 'a0000000-0000-0000-0000-00000000000a';
+
+  set local role authenticated;
+  select set_config('request.jwt.claim.sub', 'c0000000-0000-0000-0000-00000000000c', true);
+  do $$ begin
+    assert (select count(*) from public.accounts) = 4, 'org member sees the owners brands';
+    assert (select count(*) from public.memberships) = 3, 'org member sees both orgs membership lists';
+    assert (select count(*) from public.organizations) = 2, 'org member sees their orgs only';
+    assert (select accounts from public.org_usage where owner_user_id = 'a0000000-0000-0000-0000-00000000000a') = 4,
+           'usage view counts the org accounts';
+    begin insert into public.accounts (user_id, name, slug) values ('b0000000-0000-0000-0000-00000000000b', 'x', 'sneaky-2');
+          raise exception 'member wrote into a foreign org'; exception when insufficient_privilege then null; end;
+  end $$;
+
+  -- billing: trialing org is on pro; expired trial falls back to free
+  select set_config('request.jwt.claim.sub', 'a0000000-0000-0000-0000-00000000000a', true);
+  do $$ begin
+    assert (select plan from public.plan_limits_for_user('a0000000-0000-0000-0000-00000000000a')) = 'pro',
+           'trialing org is on pro';
+    assert (select max_accounts from public.plan_limits_for_user('a0000000-0000-0000-0000-00000000000a')) = 3;
+  end $$;
+  update public.organizations set trial_ends_at = now() - interval '1 day'
+   where owner_user_id = 'a0000000-0000-0000-0000-00000000000a';
+  do $$ begin
+    assert (select plan from public.plan_limits_for_user('a0000000-0000-0000-0000-00000000000a')) = 'free',
+           'lapsed trial falls back to free';
+    assert (select max_accounts from public.plan_limits_for_user('a0000000-0000-0000-0000-00000000000a')) = 1;
+  end $$;
+  -- an active subscription restores the paid plan
+  update public.organizations set trial_ends_at = now() - interval '1 day', subscription_status = 'active'
+   where owner_user_id = 'a0000000-0000-0000-0000-00000000000a';
+  do $$ begin
+    assert (select plan from public.plan_limits_for_user('a0000000-0000-0000-0000-00000000000a')) = 'pro',
+           'active subscription restores pro';
+  end $$;
+rollback;
 
 -- ----------------------------------------------------------- cascades -------
 do $$ begin

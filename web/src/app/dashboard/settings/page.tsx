@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BrainCircuit, Save, SlidersHorizontal } from "lucide-react";
+import { BrainCircuit, Download, Save, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle, Field, Input, Select } from "@/components/ui/controls";
 import { ErrorNote, FadeIn, PageHeader, Spinner } from "@/components/ui/feedback";
@@ -23,6 +23,10 @@ export default function SettingsPage() {
   const [saveError, setSaveError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const [confirmText, setConfirmText] = useState("");
+  const [dangerBusy, setDangerBusy] = useState(false);
+  const [dangerError, setDangerError] = useState("");
+
   useEffect(() => {
     if (data?.settings) setForm(data.settings);
   }, [data]);
@@ -34,6 +38,24 @@ export default function SettingsPage() {
 
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function deleteAccount() {
+    if (confirmText !== "DELETE") {
+      setDangerError('type "DELETE" below to confirm');
+      return;
+    }
+    setDangerBusy(true);
+    setDangerError("");
+    try {
+      const { supabaseBrowser } = await import("@/lib/supabase/client");
+      await apiSend("/api/gdpr/delete", "DELETE", { confirm: "DELETE" });
+      await supabaseBrowser().auth.signOut();
+      window.location.href = "/";
+    } catch (err) {
+      setDangerError(err instanceof Error ? err.message : String(err));
+      setDangerBusy(false);
+    }
   }
 
   async function save(e: React.FormEvent) {
@@ -132,6 +154,45 @@ export default function SettingsPage() {
               {busy ? "Saving…" : "Save settings"}
             </Button>
           </form>
+        </Card>
+      </FadeIn>
+
+      <FadeIn delay={0.08}>
+        <Card className="glass-strong mt-4 border-err/20">
+          <CardTitle className="flex items-center gap-2 text-err">
+            <Trash2 size={14} /> Danger zone
+          </CardTitle>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div>
+              <p className="text-[12px] text-muted">
+                Download every row associated with your account as JSON (GDPR data portability).
+              </p>
+              <a
+                href="/api/gdpr/export"
+                className="mt-2 inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs transition-colors hover:bg-white/10"
+              >
+                <Download size={13} /> Export my data
+              </a>
+            </div>
+            <div>
+              <p className="text-[12px] text-muted">
+                Permanently delete your account, all brands, queues, tokens and uploads. This cannot
+                be undone.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <Input
+                  value={confirmText}
+                  onChange={(e) => setConfirmText(e.target.value)}
+                  placeholder='type "DELETE"'
+                  className="max-w-[140px]"
+                />
+                <Button variant="danger" disabled={dangerBusy} onClick={() => void deleteAccount()}>
+                  {dangerBusy ? "Deleting…" : "Delete my account"}
+                </Button>
+              </div>
+            </div>
+          </div>
+          <ErrorNote>{dangerError}</ErrorNote>
         </Card>
       </FadeIn>
     </div>

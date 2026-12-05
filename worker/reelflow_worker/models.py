@@ -9,10 +9,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, SecretStr
 
-Platform = Literal["youtube", "instagram", "facebook"]
+Platform = Literal["youtube", "instagram", "facebook", "tiktok"]
 UploadResult = Literal["uploaded", "failed", "skipped", "pending"]
 ConnectionKind = Literal[
-    "apify", "openrouter", "nvidia", "telegram", "youtube", "facebook", "instagram"
+    "apify", "openrouter", "nvidia", "telegram", "youtube", "facebook", "instagram", "tiktok"
 ]
 LogLevel = Literal["debug", "info", "warn", "error"]
 LogSource = Literal["scraper", "uploader", "ai", "notifier", "system", "web"]
@@ -82,6 +82,9 @@ class UserSettings:
     ai_requests_per_minute: int = 20
     apify_actor_id: str = "clockworks~tiktok-scraper"
     scrape_interval_hours: int = 24
+    notify_on_success: bool = True
+    notify_on_failure: bool = True
+    notify_summary: bool = True
 
 
 @dataclass(frozen=True)

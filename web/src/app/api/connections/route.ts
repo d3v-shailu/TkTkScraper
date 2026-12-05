@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { badRequest, requireUser, serverError, unauthorized } from "@/lib/api";
+import {
+  badRequest,
+  dbErrorMessage,
+  requireUser,
+  resolveActor,
+  serverError,
+  unauthorized,
+} from "@/lib/api";
 import { buildCipher, sealSecret } from "@/lib/cipher";
 import { buildConnectionPayload, kindSpec } from "@/lib/connections";
 
@@ -22,6 +29,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const auth = await requireUser();
   if (!auth) return unauthorized();
+  const actor = await resolveActor(auth);
   const body = (await request.json().catch(() => null)) as {
     kind?: unknown;
     account_id?: unknown;
@@ -50,7 +58,7 @@ export async function POST(request: Request) {
     .from("connections")
     .insert({
       id: connectionId,
-      user_id: auth.userId,
+      user_id: actor.ownerId,
       account_id: accountId,
       kind: body.kind,
       label,
@@ -59,7 +67,14 @@ export async function POST(request: Request) {
     })
     .select("id,account_id,kind,label,priority,metadata,status,status_message,expires_at,last_checked_at")
     .single();
-  if (error) return serverError(error.message);
+  if (error) return serverError(dbErrorMessage(error));
+  const { audit } = await import("@/lib/audit");
+  await audit(admin, {
+    userId: auth.userId,
+    action: "connection.created",
+    target: connectionId,
+    detail: { kind: body.kind, label, account_id: accountId },
+  });
   return NextResponse.json({ connection: data }, { status: 201 });
 }
 
@@ -78,6 +93,6 @@ export async function DELETE(request: Request) {
   if (!data) return badRequest("connection not found for this user");
   const admin = await import("@/lib/supabase/admin").then((m) => m.supabaseAdmin());
   const { error } = await admin.from("connections").delete().eq("id", id);
-  if (error) return serverError(error.message);
+  if (error) return serverError(dbErrorMessage(error));
   return NextResponse.json({ ok: true });
 }

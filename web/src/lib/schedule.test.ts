@@ -31,6 +31,7 @@ describe("posting times", () => {
 describe("platforms", () => {
   it("validates platform values", () => {
     expect(isPlatform("youtube")).toBe(true);
-    expect(isPlatform("tiktok")).toBe(false);
+    expect(isPlatform("tiktok")).toBe(true);
+    expect(isPlatform("twitter")).toBe(false);
   });
 });

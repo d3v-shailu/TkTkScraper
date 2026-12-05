@@ -15,7 +15,7 @@ Bring your own keys: Supabase, Apify, OpenRouter or NVIDIA, and your platform to
 | 1 | Monorepo, Supabase schema + RLS, queue logic, encryption, config, Docker, CI | **done** |
 | 2 | Worker: Apify scraper, AI descriptions, scheduler, YouTube/Instagram/Facebook uploaders | **done** |
 | 3 | Dashboard: auth, onboarding wizard, profiles, queue, connections, logs, animated UI | **done** |
-| 4 | Hardening: retries, notifications, docs, release | planned |
+| 4 | Hardening: retries, notifications, docs, release | **done** — see [readme-upgrade.md](readme-upgrade.md) |
 
 ## Quick start
 
@@ -70,6 +70,7 @@ Platform connections are stored encrypted in `connections`:
 | `youtube` | `refresh_token`, `client_id`, `client_secret` | `channel_title` (optional) |
 | `facebook` | `access_token` (page token) | `page_id` |
 | `instagram` | `access_token` | `ig_user_id` |
+| `tiktok` | `refresh_token`, `client_key`, `client_secret` | `tiktok_username` (optional) |
 | `apify` / `openrouter` / `nvidia` / `telegram` | the raw token string | — |
 
 ## Development

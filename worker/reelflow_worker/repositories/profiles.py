@@ -18,7 +18,7 @@ _PROFILE_COLUMNS = (
 )
 _SETTINGS_COLUMNS = (
     "user_id,ai_provider,ai_primary_model,ai_fallback_model,ai_requests_per_minute,"
-    "apify_actor_id,scrape_interval_hours"
+    "apify_actor_id,scrape_interval_hours,notify_on_success,notify_on_failure,notify_summary"
 )
 
 
@@ -26,7 +26,8 @@ def _as_platforms(value: object) -> list[Platform]:
     if not isinstance(value, list):
         return []
     return cast(
-        list[Platform], [v for v in value if v in ("youtube", "instagram", "facebook")]
+        list[Platform],
+        [v for v in value if v in ("youtube", "instagram", "facebook", "tiktok")],
     )
 
 
@@ -72,6 +73,9 @@ def get_user_settings(db: SupabaseRest, user_id: UUID) -> UserSettings:
         ai_requests_per_minute=int(row.get("ai_requests_per_minute") or 20),
         apify_actor_id=row.get("apify_actor_id") or "clockworks~tiktok-scraper",
         scrape_interval_hours=int(row.get("scrape_interval_hours") or 24),
+        notify_on_success=row.get("notify_on_success") is not False,
+        notify_on_failure=row.get("notify_on_failure") is not False,
+        notify_summary=row.get("notify_summary") is not False,
     )
 
 

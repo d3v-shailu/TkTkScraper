@@ -88,6 +88,11 @@ class Cipher:
         self._keys = {key_id(k): k for k in (*previous_keys, active_key)}
 
     @property
+    def has_previous_keys(self) -> bool:
+        """True when older keys are configured (i.e. a rotation is in progress)."""
+        return len(self._keys) > 1
+
+    @property
     def active_key_id(self) -> str:
         return key_id(self._active)
 

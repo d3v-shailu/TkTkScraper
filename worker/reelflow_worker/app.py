@@ -32,6 +32,9 @@ def _run_job(settings: Settings, kind: str) -> None:
     """Job entry point: fresh DB client per run so a hung request cannot poison the next."""
     import time as _time
 
+    from .analytics import metrics_cycle
+    from .health import connections_cycle
+    from .hygiene import record_heartbeat
     from .scheduler import describe_cycle, scrape_cycle, upload_cycle
 
     db = SupabaseRest(
@@ -45,12 +48,21 @@ def _run_job(settings: Settings, kind: str) -> None:
             summary: object = scrape_cycle(settings, db)
         elif kind == "describe":
             summary = describe_cycle(settings, db)
+        elif kind == "connections":
+            summary = connections_cycle(settings, db)
+        elif kind == "metrics":
+            summary = metrics_cycle(settings, db)
+        elif kind == "hygiene":
+            from .hygiene import storage_cleanup_cycle
+
+            summary = storage_cleanup_cycle(settings, db)
         else:
             summary = upload_cycle(settings, db)
         log.info("cycle %s finished in %.1fs: %s", kind, _time.monotonic() - started, summary)
     except Exception:  # noqa: BLE001 - a job must never kill the scheduler
         log.exception("cycle %s crashed", kind)
     finally:
+        record_heartbeat(db, __version__)
         db.close()
 
 
@@ -73,6 +85,21 @@ def build_scheduler(settings: Settings) -> Any:
         lambda: _run_job(settings, "upload"),
         "interval", seconds=settings.upload_poll_seconds, id="upload",
         max_instances=1, coalesce=True, misfire_grace_time=60,
+    )
+    scheduler.add_job(
+        lambda: _run_job(settings, "connections"),
+        "interval", seconds=settings.connections_poll_seconds, id="connections",
+        max_instances=1, coalesce=True, misfire_grace_time=300,
+    )
+    scheduler.add_job(
+        lambda: _run_job(settings, "metrics"),
+        "interval", seconds=settings.metrics_poll_seconds, id="metrics",
+        max_instances=1, coalesce=True, misfire_grace_time=300,
+    )
+    scheduler.add_job(
+        lambda: _run_job(settings, "hygiene"),
+        "interval", seconds=settings.hygiene_poll_seconds, id="hygiene",
+        max_instances=1, coalesce=True, misfire_grace_time=600,
     )
     return scheduler
 

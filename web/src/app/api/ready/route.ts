@@ -1,3 +1,4 @@
+import { dbErrorMessage } from "@/lib/api";
 import { EnvError, serverEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -13,17 +14,22 @@ export async function GET() {
     return Response.json({ status: "unavailable", reason }, { status: 503 });
   }
   let data: { value: string } | null = null;
-  let failed = false;
+  let failure: string | null = null;
   try {
     const res = await supabaseAdmin().from("app_meta").select("value").eq("key", "schema_version").maybeSingle();
     data = res.data as { value: string } | null;
-    failed = res.error !== null;
-  } catch {
-    failed = true;
+    failure = res.error ? dbErrorMessage(res.error) : null;
+  } catch (e) {
+    failure = e instanceof Error ? e.message : "database not reachable";
   }
-  if (failed || !data) {
+  if (failure || !data) {
     return Response.json(
-      { status: "unavailable", reason: "database not reachable or migrations not applied" },
+      {
+        status: "unavailable",
+        reason:
+          failure ??
+          "schema_version row missing from app_meta — apply supabase/bundle.sql to this project",
+      },
       { status: 503 },
     );
   }

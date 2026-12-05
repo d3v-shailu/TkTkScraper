@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import {
   Activity,
   Clapperboard,
+  CreditCard,
   Film,
   LayoutDashboard,
   Link2,
@@ -13,6 +14,7 @@ import {
   RotateCcw,
   Settings,
   UserRound,
+  Users,
 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { ReactNode } from "react";
@@ -23,6 +25,8 @@ const NAV = [
   { href: "/dashboard/profiles", label: "TikTok profiles", icon: UserRound },
   { href: "/dashboard/connections", label: "Connections", icon: Link2 },
   { href: "/dashboard/logs", label: "Logs", icon: Activity },
+  { href: "/dashboard/team", label: "Team", icon: Users },
+  { href: "/dashboard/billing", label: "Billing", icon: CreditCard },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 

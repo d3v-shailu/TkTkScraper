@@ -9,6 +9,12 @@ const keyField = z.string().superRefine((value, ctx) => {
   }
 });
 
+const optionalToken = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v && v.trim() ? v : undefined));
+
 const schema = z.object({
   SUPABASE_URL: z
     .string()
@@ -38,6 +44,18 @@ const schema = z.object({
         }
       }
     }),
+  // --- OAuth connect flows (optional: when unset, the dashboard falls back to manual tokens) ---
+  GOOGLE_CLIENT_ID: optionalToken,
+  GOOGLE_CLIENT_SECRET: optionalToken,
+  META_APP_ID: optionalToken,
+  META_APP_SECRET: optionalToken,
+  // --- Stripe billing (optional: when unset, the billing page shows plan info only) ---
+  STRIPE_SECRET_KEY: optionalToken,
+  STRIPE_WEBHOOK_SECRET: optionalToken,
+  STRIPE_PRICE_PRO: optionalToken,
+  STRIPE_PRICE_BUSINESS: optionalToken,
+  // Public storage bucket used for self-uploaded videos (defaults to 'videos').
+  STORAGE_BUCKET: optionalToken,
 });
 
 export type ServerEnv = z.infer<typeof schema>;

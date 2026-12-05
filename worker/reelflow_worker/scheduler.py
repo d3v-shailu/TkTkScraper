@@ -17,8 +17,10 @@ from uuid import UUID
 from .ai import AIError, DescriptionProvider, OpenAICompatibleProvider
 from .apify import ApifyError, ApifyScraper
 from .config import Settings
-from .downloads import download_video, remove_file
+from .downloads import download_direct, download_video, is_direct_media, remove_file
 from .errors import DownloadError, PublishError, ReelflowError
+from .health import Checker, connections_cycle
+from .leases import acquire_lease, release_lease
 from .models import (
     Account,
     ClaimedUpload,
@@ -27,6 +29,7 @@ from .models import (
     TikTokProfile,
     UserSettings,
 )
+from .notify import Notifier, notify_scrape_failure, notify_upload_result, send_pass_summary
 from .publishers import PublisherError, build_publisher
 from .repositories.connections import ConnectionRepository
 from .repositories.logs import ActivityLog
@@ -68,9 +71,36 @@ def scrape_cycle(
     scraper_factory: ScraperFactory | None = None,
     sleep: Sleep = time.sleep,
 ) -> dict[str, int]:
-    """Scrape every due profile; returns counts {accounts, profiles, videos_new}."""
+    """Scrape every due profile; returns counts {accounts, profiles, videos_new}.
+
+    Guarded by a database lease so several worker containers never scrape the
+    same profile at the same time; the worker without the lease skips the pass.
+    """
+    totals = {"accounts": 0, "profiles": 0, "videos_new": 0}
+    owner = settings.resolved_worker_id
+    if not acquire_lease(
+        db, "scrape_cycle", owner, seconds=settings.scrape_lease_seconds
+    ):
+        log.info("scrape cycle skipped: lease held by another worker")
+        return totals
+    try:
+        return _scrape_all(settings, db, scraper_factory=scraper_factory, sleep=sleep)
+    finally:
+        release_lease(db, "scrape_cycle", owner)
+
+
+def _scrape_all(
+    settings: Settings,
+    db: SupabaseRest,
+    *,
+    scraper_factory: ScraperFactory | None = None,
+    sleep: Sleep = time.sleep,
+) -> dict[str, int]:
     connections = ConnectionRepository(db, settings.build_cipher())
     logs = ActivityLog(db)
+    notifier = Notifier(
+        db, settings.build_cipher(), logs, timeout=settings.request_timeout_seconds
+    )
     queue = QueueRepository(db)
     make_scraper: ScraperFactory = scraper_factory or (
         lambda token, actor_id: ApifyScraper(
@@ -105,7 +135,8 @@ def scrape_cycle(
         for profile in due:
             totals["profiles"] += 1
             totals["videos_new"] += _scrape_profile(
-                db, logs, queue, account, profile, user_settings, make_scraper, token
+                db, logs, queue, account, profile, user_settings, make_scraper, token,
+                notifier,
             )
     return totals
 
@@ -119,6 +150,7 @@ def _scrape_profile(
     user_settings: UserSettings,
     make_scraper: ScraperFactory,
     token: Any,
+    notifier: Notifier,
 ) -> int:
     """Returns the number of newly inserted videos."""
     mode = "incremental" if profile.initial_scraped else "initial"
@@ -158,6 +190,7 @@ def _scrape_profile(
             f"@{profile.username}: scrape failed: {exc}",
             account_id=account.id,
         )
+        notify_scrape_failure(notifier, user_settings, account, profile, str(exc))
         return 0
 
 
@@ -252,17 +285,34 @@ def upload_cycle(
     """Publish due uploads for every account; returns counts."""
     connections = ConnectionRepository(db, settings.build_cipher())
     logs = ActivityLog(db)
+    notifier = Notifier(
+        db, settings.build_cipher(), logs, timeout=settings.request_timeout_seconds
+    )
     queue = QueueRepository(db)
     make_downloader: Downloader = downloader or (
-        lambda url, video_id: download_video(
-            url, dest_dir=settings.download_dir, video_id=video_id
+        lambda url, video_id: (
+            download_direct(url, dest_dir=settings.download_dir, video_id=video_id)
+            if is_direct_media(url)
+            else download_video(url, dest_dir=settings.download_dir, video_id=video_id)
         )
     )
-    make_publisher: PublisherFactory = publisher_factory or (
-        lambda platform, connection, storage, object_name: build_publisher(
-            platform, connection, storage=storage, object_name=object_name
+
+    def _default_publisher(
+        platform: str, connection: Any, storage: SupabaseStorage | None, object_name: str
+    ) -> Any:
+        def save_secret(plaintext: str) -> None:
+            # TikTok rotates refresh tokens; persist the new one (best effort).
+            try:
+                connections.update_secret(connection, plaintext)
+            except ReelflowError as exc:
+                log.warning("could not persist rotated %s credential: %s", platform, exc)
+
+        return build_publisher(
+            platform, connection, storage=storage, object_name=object_name,
+            secret_saver=save_secret,
         )
-    )
+
+    make_publisher: PublisherFactory = publisher_factory or _default_publisher
     make_storage: StorageFactory = storage_factory or (
         lambda: SupabaseStorage(
             settings.supabase_url,
@@ -303,6 +353,13 @@ def upload_cycle(
             db, run_id, status=status, uploaded=counts["uploaded"],
             failed=counts["failed"], skipped=counts["skipped"],
         )
+        if counts["uploaded"] or counts["failed"]:
+            notify_upload_result(
+                notifier,
+                get_user_settings(db, account.user_id),
+                account,
+                counts,
+            )
     return totals
 
 
@@ -418,10 +475,18 @@ def _publish_one(
     return "uploaded"
 
 
-def run_all_cycles(settings: Settings, db: SupabaseRest) -> dict[str, dict[str, int]]:
+def run_all_cycles(
+    settings: Settings, db: SupabaseRest, *, checker: Checker | None = None
+) -> dict[str, dict[str, int]]:
     """One pass of the whole pipeline (used by `run-once` and tests)."""
-    return {
+    results = {
         "scrape": scrape_cycle(settings, db),
         "describe": describe_cycle(settings, db),
         "upload": upload_cycle(settings, db),
+        "connections": connections_cycle(settings, db, checker=checker),
     }
+    notifier = Notifier(
+        db, settings.build_cipher(), ActivityLog(db), timeout=settings.request_timeout_seconds
+    )
+    send_pass_summary(notifier, db, results)
+    return results

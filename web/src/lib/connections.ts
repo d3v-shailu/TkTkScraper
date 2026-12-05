@@ -8,7 +8,8 @@ export type ConnectionKind =
   | "telegram"
   | "youtube"
   | "facebook"
-  | "instagram";
+  | "instagram"
+  | "tiktok";
 
 export interface KindSpec {
   kind: ConnectionKind;
@@ -84,13 +85,26 @@ export const CONNECTION_KINDS: KindSpec[] = [
     help: "Instagram Business/Creator account linked to your Facebook page; token from your Meta app.",
   },
   {
+    kind: "tiktok",
+    title: "TikTok",
+    secretKind: "json",
+    secretFields: [
+      { name: "refresh_token", label: "Refresh token", placeholder: "rt..." },
+      { name: "client_key", label: "Client key", placeholder: "aw..." },
+      { name: "client_secret", label: "Client secret", placeholder: "..." },
+    ],
+    metadataFields: [{ name: "tiktok_username", label: "TikTok username (optional)", placeholder: "mybrand" }],
+    perAccount: true,
+    help: "From your own TikTok app (Content Posting API, video.publish scope). Access tokens refresh automatically; apps that have not passed TikTok's audit can only post privately (SELF_ONLY) until audited.",
+  },
+  {
     kind: "telegram",
     title: "Telegram",
     secretKind: "token",
     secretFields: [{ name: "token", label: "Bot token", placeholder: "123456:ABC..." }],
     metadataFields: [{ name: "chat_id", label: "Chat ID (optional)", placeholder: "-100..." }],
     perAccount: false,
-    help: "For notifications (used in a later phase).",
+    help: "Bot notifications. Create a bot with @BotFather, put its token here and your chat id in the metadata — the worker then sends upload/scrape results to that chat.",
   },
 ];
 

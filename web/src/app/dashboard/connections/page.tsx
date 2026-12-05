@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Link2, Plug, Trash2, Webhook, BrainCircuit, Send } from "lucide-react";
+import { Link2, Plug, Trash2, Webhook, BrainCircuit, Send, Music2 } from "lucide-react";
 import { FacebookIcon, InstagramIcon, YoutubeIcon } from "@/components/ui/brand-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +34,7 @@ const KIND_ICON: Record<string, React.ReactNode> = {
   youtube: <YoutubeIcon className="h-3.5 w-3.5 text-err" />,
   facebook: <FacebookIcon className="h-3.5 w-3.5 text-accent" />,
   instagram: <InstagramIcon className="h-3.5 w-3.5 text-accent-2" />,
+  tiktok: <Music2 size={14} className="text-text" />,
   telegram: <Send size={14} className="text-accent-3" />,
 };
 
@@ -44,15 +45,79 @@ const STATUS_TONE: Record<string, "ok" | "err" | "warn" | "neutral"> = {
   revoked: "err",
 };
 
+const OAUTH_LINK_CLASS =
+  "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium btn-glass text-white transition-all";
+
+/** One-click connect buttons, shown only when the server has the OAuth app configured. */
+function oauthButtons(
+  spec: ReturnType<typeof kindSpec> & {},
+  accountId: string,
+  accountList: Account[],
+  status?: { google: boolean; meta: boolean } | null,
+): React.ReactNode {
+  if (!status) return null;
+  const target = accountId || accountList[0]?.id || "";
+  const noBrand = accountList.length === 0;
+  const links: { href: string; title: string }[] = [];
+  if (spec.kind === "youtube" && status.google) {
+    links.push({ href: `/api/oauth/google/start?account=${target}`, title: "Connect with Google" });
+  }
+  if ((spec.kind === "facebook" || spec.kind === "instagram") && status.meta) {
+    links.push({ href: `/api/oauth/meta/start?account=${target}`, title: "Connect with Meta" });
+  }
+  if (links.length === 0) return null;
+  return (
+    <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-3">
+      <p className="text-[11px] text-muted">
+        One-click connect (recommended — no need to paste tokens):
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {links.map((l) =>
+          noBrand ? (
+            <span key={l.href} className={`${OAUTH_LINK_CLASS} cursor-not-allowed opacity-50`}>
+              {l.title}
+            </span>
+          ) : (
+            <a key={l.href} href={l.href} className={OAUTH_LINK_CLASS}>
+              {l.title}
+            </a>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function ConnectionsPage() {
   const accounts = useApi<{ accounts: Account[] }>("/api/accounts");
   const conns = useApi<{ connections: Connection[] }>("/api/connections");
+  const oauth = useApi<{ google: boolean; meta: boolean }>("/api/oauth/status");
   const [kind, setKind] = useState<ConnectionKind>("apify");
   const [values, setValues] = useState<Record<string, string>>({});
   const [label, setLabel] = useState("");
   const [accountId, setAccountId] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // OAuth callbacks land back on this page with a query flag.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("oauth") === "error") {
+      setNotice("");
+      setError(`Connection failed: ${params.get("detail") || "unknown error"}`);
+    } else if (params.get("connected")) {
+      setError("");
+      setNotice(
+        params.get("connected") === "meta"
+          ? `Connected ${params.get("stored") || "0"} Facebook/Instagram connection(s).`
+          : "Connected with Google. YouTube is ready to publish."
+      );
+    }
+    if (params.get("oauth") || params.get("connected")) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   const spec = kindSpec(kind)!;
   const accountList = accounts.data?.accounts ?? [];
@@ -110,6 +175,7 @@ export default function ConnectionsPage() {
               <CardTitle className="flex items-center gap-2">
                 <Plug size={14} className="text-accent" /> Add a connection
               </CardTitle>
+              {oauthButtons(spec, accountId, accountList, oauth.data)}
               <Field label="Type">
                 <Select value={kind} onChange={(e) => { setKind(e.target.value as ConnectionKind); setValues({}); }}>
                   {CONNECTION_KINDS.map((k) => (
@@ -163,6 +229,9 @@ export default function ConnectionsPage() {
                 <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="default" />
               </Field>
               <ErrorNote>{error}</ErrorNote>
+              {notice ? (
+                <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[12px] text-ok">{notice}</p>
+              ) : null}
               <Button
                 type="submit"
                 disabled={busy || (spec.perAccount && accountList.length === 0)}

@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
-import { badRequest, requireUser, serverError, unauthorized } from "@/lib/api";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { badRequest, requireUser, resolveActor, serverError, unauthorized } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
 const USERNAME = /^[a-z0-9._]{1,64}$/;
+
+/** Plan profile limit for the acting org; null when unavailable (fail open). */
+async function profileLimit(db: SupabaseClient, ownerId: string): Promise<number | null> {
+  const { data } = await db.rpc("plan_limits_for_user", { p_user_id: ownerId });
+  return (data as { max_profiles: number }[] | null)?.[0]?.max_profiles ?? null;
+}
 
 export async function GET() {
   const auth = await requireUser();
@@ -19,6 +26,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const auth = await requireUser();
   if (!auth) return unauthorized();
+  const actor = await resolveActor(auth);
   const body = (await request.json().catch(() => null)) as {
     account_id?: unknown;
     username?: unknown;
@@ -40,9 +48,26 @@ export async function POST(request: Request) {
     return badRequest("video_limit must be 1-5000");
   }
   const theme = typeof body.theme === "string" ? body.theme.trim().slice(0, 60) : null;
+
+  // plan limit: number of TikTok profiles
+  const maxProfiles = await profileLimit(auth.db, actor.ownerId);
+  if (maxProfiles !== null) {
+    const admin = await import("@/lib/supabase/admin").then((m) => m.supabaseAdmin());
+    const { count } = await admin
+      .from("tiktok_profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", actor.ownerId);
+    if (count !== null && count >= maxProfiles) {
+      return badRequest(
+        `the plan allows ${maxProfiles} TikTok profile(s) in total — upgrade on the Billing page`,
+      );
+    }
+  }
+
   const { data, error } = await auth.db
     .from("tiktok_profiles")
     .insert({
+      user_id: actor.ownerId,
       account_id: accountId,
       username,
       theme: theme || null,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import SecretStr
@@ -16,6 +17,9 @@ from ..supabase_rest import SupabaseRest, eq, is_null
 log = logging.getLogger(__name__)
 
 _COLUMNS = "id,user_id,account_id,kind,label,priority,secret_ciphertext,metadata,status"
+_STALE_COLUMNS = (
+    "id,user_id,account_id,kind,label,secret_ciphertext,metadata,status,last_checked_at"
+)
 
 
 class ConnectionRepository:
@@ -89,3 +93,41 @@ class ConnectionRepository:
             },
             filters={"id": eq(connection_id)},
         )
+
+    def update_secret(self, connection: ConnectionSecret, plaintext: str) -> None:
+        """Persist a rotated credential (e.g. TikTok refresh tokens), re-encrypted
+        with the same connection id so the AAD binding stays intact."""
+        ciphertext = self._cipher.encrypt(plaintext, connection_aad(str(connection.id)))
+        self._db.update(
+            "connections",
+            {"secret_ciphertext": ciphertext},
+            filters={"id": eq(connection.id)},
+        )
+
+    def touch(self, connection_id: UUID) -> None:
+        """Refresh only last_checked_at, leaving the status untouched."""
+        self._db.update(
+            "connections",
+            {"last_checked_at": datetime.now(UTC).isoformat()},
+            filters={"id": eq(connection_id)},
+        )
+
+    def stale_for_check(self, cutoff_iso: str) -> list[dict[str, Any]]:
+        """Raw connected/expired rows whose health check is overdue (or never ran).
+
+        PostgREST cannot combine the two conditions in one simple filter, so the
+        OR is expressed with the `or` query parameter.
+        """
+        return self._db.select(
+            "connections",
+            columns=_STALE_COLUMNS,
+            filters={
+                "status": "in.(connected,expired)",
+                "or": f"(last_checked_at.is.null,last_checked_at.lt.{cutoff_iso})",
+            },
+            order="created_at.asc",
+        )
+
+    def decrypt(self, ciphertext: str, connection_id: UUID) -> str:
+        """Decrypt a stored credential (raises CryptoError on any failure)."""
+        return self._cipher.decrypt(ciphertext, connection_aad(str(connection_id)))

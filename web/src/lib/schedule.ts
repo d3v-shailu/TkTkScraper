@@ -53,6 +53,7 @@ export const PLATFORMS = [
   { value: "youtube", label: "YouTube" },
   { value: "instagram", label: "Instagram" },
   { value: "facebook", label: "Facebook" },
+  { value: "tiktok", label: "TikTok" },
 ] as const;
 
 export type PlatformValue = (typeof PLATFORMS)[number]["value"];

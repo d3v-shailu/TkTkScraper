@@ -49,6 +49,19 @@ class Settings(BaseSettings):
     scrape_poll_seconds: int = 300
     describe_poll_seconds: int = 120
     upload_poll_seconds: int = 60
+    # How long one worker owns the scrape lease (protects against overlapping
+    # scrape cycles when several worker containers share the database).
+    scrape_lease_seconds: int = 900
+    # Connection health checks: run every connections_poll_seconds, re-check a
+    # connection when its last check is older than connections_check_hours.
+    connections_poll_seconds: int = 3600
+    connections_check_hours: int = 24
+    # Post-publish analytics: cadence, how far back to fetch, how many rows per pass.
+    metrics_poll_seconds: int = 3600
+    metrics_max_age_days: int = 30
+    metrics_batch: int = 100
+    # Hygiene: storage cleanup cadence (the heartbeat follows every cycle pass).
+    hygiene_poll_seconds: int = 21600
 
     apify_poll_seconds: float = 5.0
     apify_max_wait_seconds: float = 300.0
@@ -129,6 +142,48 @@ class Settings(BaseSettings):
     def _check_poll_seconds(cls, value: int) -> int:
         if not 5 <= value <= 86400:
             raise ValueError("must be between 5 and 86400 seconds")
+        return value
+
+    @field_validator("connections_poll_seconds", "metrics_poll_seconds")
+    @classmethod
+    def _check_cycle_poll(cls, value: int) -> int:
+        if not 300 <= value <= 86400:
+            raise ValueError("must be between 300 and 86400 seconds")
+        return value
+
+    @field_validator("hygiene_poll_seconds")
+    @classmethod
+    def _check_hygiene_poll(cls, value: int) -> int:
+        if not 600 <= value <= 604800:
+            raise ValueError("must be between 600 and 604800 seconds")
+        return value
+
+    @field_validator("connections_check_hours")
+    @classmethod
+    def _check_check_hours(cls, value: int) -> int:
+        if not 1 <= value <= 720:
+            raise ValueError("must be between 1 and 720 hours")
+        return value
+
+    @field_validator("metrics_max_age_days")
+    @classmethod
+    def _check_metrics_age(cls, value: int) -> int:
+        if not 1 <= value <= 365:
+            raise ValueError("must be between 1 and 365 days")
+        return value
+
+    @field_validator("metrics_batch")
+    @classmethod
+    def _check_metrics_batch(cls, value: int) -> int:
+        if not 1 <= value <= 500:
+            raise ValueError("must be between 1 and 500")
+        return value
+
+    @field_validator("scrape_lease_seconds")
+    @classmethod
+    def _check_lease_seconds(cls, value: int) -> int:
+        if not 60 <= value <= 86400:
+            raise ValueError("must be between 60 and 86400 seconds")
         return value
 
     @field_validator("apify_poll_seconds", "ig_poll_seconds")

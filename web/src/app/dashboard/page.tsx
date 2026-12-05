@@ -5,10 +5,12 @@ import {
   Activity,
   CheckCircle2,
   Film,
+  Heart,
   Link2,
   Send,
   ShieldAlert,
   Store,
+  TrendingUp,
   XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +29,9 @@ interface OverviewData {
     uploaded_today: number;
     success_rate: number | null;
   };
+  metrics: { views: number; likes: number; comments: number; shares: number } | null;
   recent_runs: { status: string; uploaded: number; failed: number; skipped: number; started_at: string }[];
+  worker_last_seen: string | null;
   logs: { id: string; level: string; source: string; message: string; created_at: string }[];
   connections: { id: string; kind: string; label: string; status: string; account_id: string | null }[];
 }
@@ -67,6 +71,12 @@ const CONNECTION_TONE: Record<string, "ok" | "err" | "warn"> = {
   revoked: "err",
 };
 
+function compactNumber(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
+  return String(value);
+}
+
 export default function OverviewPage() {
   const { data, error, loading } = useApi<OverviewData>("/api/overview");
 
@@ -75,9 +85,20 @@ export default function OverviewPage() {
   if (!data) return null;
 
   const s = data.stats;
+  const workerMinutes = data.worker_last_seen
+    ? Math.round((Date.now() - Date.parse(data.worker_last_seen)) / 60000)
+    : null;
+  const workerStale = workerMinutes === null || workerMinutes > 15;
   return (
     <div>
       <PageHeader title="Overview" subtitle="Everything at a glance." />
+      {workerStale ? (
+        <div className="mb-4 rounded-xl border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
+          {workerMinutes === null
+            ? "No worker has reported in yet — is the worker container running?"
+            : `The worker has not reported for ${workerMinutes} minute(s) — publishing is likely stalled.`}
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Stat label="Queued videos" value={String(s.queued)} icon={<Film size={17} />} delay={0.02} />
         <Stat label="Uploaded (24h)" value={String(s.uploaded_today)} tone="text-ok" icon={<CheckCircle2 size={17} />} delay={0.06} />
@@ -90,6 +111,20 @@ export default function OverviewPage() {
         <Stat label="Brands" value={`${s.accounts}${s.paused ? ` (${s.paused} paused)` : ""}`} icon={<Store size={17} />} delay={0.14} />
         <Stat label="Uploaded (all time)" value={String(s.uploaded)} icon={<Send size={17} />} delay={0.18} />
         <Stat label="Failed" value={String(s.failed)} tone={s.failed > 0 ? "text-err" : undefined} icon={<XCircle size={17} />} delay={0.22} />
+        <Stat
+          label="Views (last fetched)"
+          value={data.metrics ? compactNumber(data.metrics.views) : "—"}
+          tone="text-accent-2"
+          icon={<TrendingUp size={17} />}
+          delay={0.24}
+        />
+        <Stat
+          label="Likes (last fetched)"
+          value={data.metrics ? compactNumber(data.metrics.likes) : "—"}
+          tone="text-accent-3"
+          icon={<Heart size={17} />}
+          delay={0.26}
+        />
       </div>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">

@@ -18,7 +18,7 @@ export async function GET() {
   const auth = await requireUser();
   if (!auth) return unauthorized();
 
-  const [accountsRes, videosRes, runsRes, logsRes, connectionsRes] = await Promise.all([
+  const [accountsRes, videosRes, runsRes, logsRes, connectionsRes, metricsRes] = await Promise.all([
     auth.db.from("accounts").select("id,name,paused,timezone,videos_per_day,enabled_platforms"),
     auth.db
       .from("videos")
@@ -38,11 +38,36 @@ export async function GET() {
     auth.db
       .from("connections")
       .select("id,kind,label,status,account_id"),
+    auth.db.from("video_metrics").select("views,likes,comments,shares").limit(2000),
   ]);
 
   const error =
     accountsRes.error || videosRes.error || runsRes.error || logsRes.error || connectionsRes.error;
   if (error) return serverError(error.message);
+
+  // dead-man switch: when did a worker last heartbeat? (service-role table)
+  const admin = await import("@/lib/supabase/admin").then((m) => m.supabaseAdmin());
+  const { data: heartbeat } = await admin
+    .from("worker_status")
+    .select("heartbeat_at,version")
+    .limit(1);
+  const workerLastSeen = heartbeat?.[0]?.heartbeat_at ?? null;
+
+  const metricRows = (metricsRes.data ?? []) as {
+    views: number;
+    likes: number;
+    comments: number;
+    shares: number;
+  }[];
+  const metrics = metricRows.reduce(
+    (acc, m) => ({
+      views: acc.views + Number(m.views || 0),
+      likes: acc.likes + Number(m.likes || 0),
+      comments: acc.comments + Number(m.comments || 0),
+      shares: acc.shares + Number(m.shares || 0),
+    }),
+    { views: 0, likes: 0, comments: 0, shares: 0 },
+  );
 
   const videos = (videosRes.data ?? []) as VideoRow[];
   const statuses = videos.flatMap((v) => v.video_platform_status ?? []);
@@ -70,6 +95,8 @@ export async function GET() {
     },
     recent_runs: runsRes.data ?? [],
     logs: logsRes.data ?? [],
+    metrics,
+    worker_last_seen: workerLastSeen,
     connections: (connectionsRes.data ?? []).map((c) => ({
       id: c.id,
       kind: c.kind,

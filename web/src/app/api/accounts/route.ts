@@ -1,8 +1,39 @@
 import { NextResponse } from "next/server";
-import { badRequest, requireUser, serverError, unauthorized } from "@/lib/api";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  badRequest,
+  requireUser,
+  resolveActor,
+  serverError,
+  unauthorized,
+  type Actor,
+} from "@/lib/api";
 import { normalizePostingTimes } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
+
+interface PlanLimits {
+  plan: string;
+  max_accounts: number;
+  max_profiles: number;
+  max_videos_per_day: number;
+}
+
+/** Plan limits for the acting org; null when unavailable (fail open). */
+async function planLimits(db: SupabaseClient, actor: Actor): Promise<PlanLimits | null> {
+  const { data } = await db.rpc("plan_limits_for_user", { p_user_id: actor.ownerId });
+  const row = (data as PlanLimits[] | null)?.[0];
+  return row ?? null;
+}
+
+/** Exact count of rows owned by the org owner (service role, head-only). */
+async function countOwned(admin: SupabaseClient, table: string, ownerId: string): Promise<number | null> {
+  const { count } = await admin
+    .from(table)
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", ownerId);
+  return count;
+}
 
 interface AccountPayload {
   name?: unknown;
@@ -44,9 +75,9 @@ function sanitize(
     if (
       !Array.isArray(platforms) ||
       platforms.length === 0 ||
-      !platforms.every((p) => ["youtube", "instagram", "facebook"].includes(String(p)))
+      !platforms.every((p) => ["youtube", "instagram", "facebook", "tiktok"].includes(String(p)))
     ) {
-      return { ok: false, error: "enabled_platforms must be a non-empty list of youtube/instagram/facebook" };
+      return { ok: false, error: "enabled_platforms must be a non-empty list of youtube/instagram/facebook/tiktok" };
     }
     values.enabled_platforms = platforms;
   }
@@ -74,11 +105,34 @@ export async function GET() {
 export async function POST(request: Request) {
   const auth = await requireUser();
   if (!auth) return unauthorized();
+  const actor = await resolveActor(auth);
   const body = (await request.json().catch(() => null)) as AccountPayload | null;
   if (!body) return badRequest("invalid JSON body");
   const result = sanitize(body);
   if (!result.ok) return badRequest(result.error);
-  const { data, error } = await auth.db.from("accounts").insert(result.values).select().single();
+
+  // plan limits: number of brands and per-day video cap
+  const limits = await planLimits(auth.db, actor);
+  if (limits) {
+    if (typeof result.values.videos_per_day === "number" && result.values.videos_per_day > limits.max_videos_per_day) {
+      return badRequest(
+        `the ${limits.plan} plan allows up to ${limits.max_videos_per_day} videos/day per brand — upgrade on the Billing page`,
+      );
+    }
+    const admin = await import("@/lib/supabase/admin").then((m) => m.supabaseAdmin());
+    const count = await countOwned(admin, "accounts", actor.ownerId);
+    if (count !== null && count >= limits.max_accounts) {
+      return badRequest(
+        `the ${limits.plan} plan allows ${limits.max_accounts} brand(s) — upgrade on the Billing page`,
+      );
+    }
+  }
+
+  const { data, error } = await auth.db
+    .from("accounts")
+    .insert({ ...result.values, user_id: actor.ownerId })
+    .select()
+    .single();
   if (error) return serverError(error.message);
   return NextResponse.json({ account: data }, { status: 201 });
 }
@@ -90,6 +144,17 @@ export async function PATCH(request: Request) {
   if (!body?.id || typeof body.id !== "string") return badRequest("id is required");
   const result = sanitize(body);
   if (!result.ok) return badRequest(result.error);
+  const actor = await resolveActor(auth);
+  const limits = await planLimits(auth.db, actor);
+  if (
+    limits &&
+    typeof result.values.videos_per_day === "number" &&
+    result.values.videos_per_day > limits.max_videos_per_day
+  ) {
+    return badRequest(
+      `the ${limits.plan} plan allows up to ${limits.max_videos_per_day} videos/day per brand — upgrade on the Billing page`,
+    );
+  }
   const { data, error } = await auth.db
     .from("accounts")
     .update(result.values)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -73,3 +74,29 @@ class SupabaseStorage:
 
     def public_url(self, object_name: str) -> str:
         return f"{self._base}/storage/v1/object/public/{self._bucket}/{object_name}"
+
+    def list_objects(self, *, prefix: str = "", limit: int = 1000) -> list[dict[str, Any]]:
+        """List bucket objects ({name, updated_at, ...}) under a prefix."""
+        response = self._client.post(
+            f"/object/list/{self._bucket}",
+            json={
+                "prefix": prefix,
+                "limit": limit,
+                "offset": 0,
+                "sortBy": {"column": "name", "order": "asc"},
+            },
+        )
+        if response.status_code >= 400:
+            raise StorageError(f"storage list failed (HTTP {response.status_code})")
+        rows = response.json()
+        return [row for row in rows if isinstance(row, dict) and row.get("name")]
+
+    def remove_objects(self, names: list[str]) -> None:
+        """Delete objects; missing names are ignored by the storage API."""
+        if not names:
+            return
+        response = self._client.post(
+            f"/object/{self._bucket}", json={"prefixes": names}
+        )
+        if response.status_code >= 400:
+            raise StorageError(f"storage delete failed (HTTP {response.status_code})")
